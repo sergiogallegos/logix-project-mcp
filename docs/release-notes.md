@@ -1,6 +1,6 @@
 # 1.0.0 release notes
 
-The 1.0.0 candidate supports saved-project inspection, comparison, exports and reviewed offline edits. A full L5X works with Python alone. ACD and L5K workflows use the licensed Windows SDK and a matching Studio installation. The acceptance results below identify the development artifacts that established those workflows. [Supported formats and revisions](compatibility.md) · [Operator guide](support.md)
+Version 1.0.0 supports saved-project inspection, comparison, exports and reviewed offline edits. A full L5X works with Python alone. ACD and L5K workflows use the licensed Windows SDK and a matching Studio installation. The acceptance results below identify the development artifacts that established those workflows. [Supported formats and revisions](compatibility.md) · [Operator guide](support.md)
 
 ## November 28 acceptance build
 
@@ -32,4 +32,4 @@ The verified baseline is commit `532d8df` from November 25, 2026. Development bu
 | Inspect, compare and export | Stdio tools expose saved inventory, scoped search and routine source, compare two selected projects and export to new files. The revision 38.02 export checks include SDK reopen and component import. [Tool contract](mcp-contract.md) · [Export evidence](compatibility.md#verified-exports) |
 | Review offline documentation | A synthetic revision 38.02 ACD was shared, exported to a full L5X, and given a reviewed ST routine description. Studio imported the checked L5X into a new ACD. MCP readback confirmed the description and preserved routine sections. L5K and SDK-free L5X inputs also passed the full-L5X review path. [Acceptance evidence and environment](agents/handoff.md#2026-11-25--lpm-043--in-progress--codex-on-main) |
 
-The 1.0 release review will identify the final commit, verify its CI artifacts and record maintainer approval for publication. [Release gate](agents/board.md#10-release-gate)
+The published wheel was verified on Windows and Ubuntu. The release includes a 30-second Codex CLI demo. [GitHub release](https://github.com/sergiogallegos/logix-project-mcp/releases/tag/v1.0.0)

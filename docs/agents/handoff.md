@@ -293,6 +293,12 @@ On Windows build 26300, installed the LPM-043 wheel (`38b3d14c74862e50b5e7ddaf1d
 
 The installed menu helper exercised install and removal on a copy of the workstation's Custom Tools XML. Repeating either operation reported no change and the installed configuration retained its hash. The earlier LPM-043 run records the real coding-agent prompt and Studio reopen. LPM-045 is ready to select and verify the release commit and obtain maintainer approval for publication.
 
+## 2026-11-28 · LPM-045 · Done · Codex on `release/1.0.0`
+
+The maintainer reviewed the Codex demo and approved publication. GitHub released `v1.0.0` at `9f0c8bd8475f8b619a14e627d57c9ff74d4016b5` with the CI wheel and the demo. All six CI jobs passed. Windows acceptance against that wheel exercised the SDK-free agent workflow and a Studio v39 offline build and reopen with SDK 3.0.0. [Release and assets](https://github.com/sergiogallegos/logix-project-mcp/releases/tag/v1.0.0) · [CI run](https://github.com/sergiogallegos/logix-project-mcp/actions/runs/46232259373)
+
+Downloaded both public assets and matched their SHA-256 hashes to the reviewed files. Installed the downloaded wheel (`03123675a25418926cdbba53cc67d5113d6c0b2426822aea2c47b9ebcfb6f792`) in a fresh Windows Python 3.12.10 environment. Dependency checks passed and the doctor opened the synthetic revision 38.02 L5X through MCP stdio. There are no further ready tasks on the board.
+
 ## Handoff entry template
 
 Add an entry with the date, task ID, status, owner, and branch or worktree. Record the result, verification evidence, outstanding limitations or blockers, and next ready task. Link files or runs that support the status.

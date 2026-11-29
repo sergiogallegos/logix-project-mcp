@@ -2,7 +2,7 @@
 
 **1.0 outcome.** An engineer can select the project they have open in Studio 5000, share its latest saved `.ACD` with an MCP client, inspect and compare the project, review a proposed offline edit, and reopen a validated `.ACD` copy or import the reviewed `.L5X` component into Studio 5000. The server also supports the documented `.L5K` and `.L5X` workflows.
 
-**Current progress.** The 1.0.0 candidate is in release review. The gate requires CI and Windows verification against its wheel and maintainer approval for publication. [Operator guide](../support.md) · [Tested builds](../release-notes.md) · [Acceptance evidence](handoff.md#2026-11-28--lpm-043--coding-agent-acceptance-on-windows-v39)
+**Current progress.** Version 1.0.0 is published on GitHub with the verified Python wheel and a 30-second Codex CLI demo. All tasks on this board are complete. [GitHub release](https://github.com/sergiogallegos/logix-project-mcp/releases/tag/v1.0.0) · [Operator guide](../support.md) · [Acceptance evidence](handoff.md#2026-11-28--lpm-043--coding-agent-acceptance-on-windows-v39)
 
 Follow the [agent workflow](README.md) and record acceptance evidence in the [handoff log](handoff.md). Each task links to its deliverable and verification criteria.
 
@@ -36,7 +36,7 @@ Follow the [agent workflow](README.md) and record acceptance evidence in the [ha
 | [LPM-042](tasks.md#lpm-042) | Packaging, clean installs, and release CI | LPM-001, LPM-022, LPM-035, LPM-040 | Done | Codex on `main` |
 | [LPM-043](tasks.md#lpm-043) | End-to-end offline workflow and coding-agent acceptance | LPM-003, LPM-023, LPM-041, LPM-042 | Done | Codex on `main` |
 | [LPM-044](tasks.md#lpm-044) | User documentation and support guide | LPM-042, LPM-043 | Done | Codex on `main` |
-| [LPM-045](tasks.md#lpm-045) | Review and publish 1.0 | LPM-004, LPM-044 | In progress | Codex on `release/1.0.0` |
+| [LPM-045](tasks.md#lpm-045) | Review and publish 1.0 | LPM-004, LPM-044 | Done | Codex on `release/1.0.0` |
 | [LPM-050](tasks.md#lpm-050) | Read-only diagnostics feasibility | LPM-016, LPM-024 | Done | Codex on `main` |
 
 ## 1.0 release gate
