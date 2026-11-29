@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "logix-project-mcp"
-version = "0.1.0"
+version = "1.0.0"
 description = "Local MCP server for saved Studio 5000 Logix Designer projects"
 readme = "README.md"
 requires-python = ">=3.12"

@@ -171,6 +171,8 @@ Use the same `--config` override if needed. Removal targets the installer-manage
 
 ### Menu verification
 
+On the v39 workstation, the installed menu command added the sharing entry to a disposable copy of the installed Custom Tools XML and removed it again. A second install and a second removal each reported no change. The installed XML retained its original hash. The v39 desktop acceptance run used the sharing helper directly on an open sample ACD. [v39 workflow evidence](agents/handoff.md#2026-11-28--lpm-043--coding-agent-acceptance-on-windows-v39)
+
 On Windows 11 build 26200 with Logix Designer 38.02 and SDK wheel 2.0.2, the installer added **Send Current Project to Agent** alongside the existing entries in the standard Rockwell configuration. Selecting the command in an editor opened on `Shared project with spaces.ACD` launched the sharing helper. An already-connected MCP client received the absolute path and read the controller at revision 38.02 with the matching saved-file SHA-256.
 
 The second install and second removal both reported no change. Existing entries and the configuration ACL matched their originals. After the test, the original XML was restored byte for byte. The SDK-free wheel's console installer also passed repeated install and removal against a disposable configuration.

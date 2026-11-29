@@ -15,22 +15,24 @@ For routine edits, the SDK reopened a synthetic revision 38.02 full L5X containi
 
 ## Verified reads
 
-The local test host ran Windows 11 x64 build 26200 and Python 3.12.10 x64. Native checks used Studio 5000 Logix Designer 38.02, SDK 2.02.00 with Rockwell's Python wheel 2.0.2, and .NET 10.0.11. The full-export checks used a separate Python environment without the Rockwell wheel.
+The native tests used Python 3.12.10 x64 on Windows with the matching Studio version installed. The v39 workstation ran Windows build 26300. The v38 workstation ran build 26200 with .NET 10.0.11. Full L5X inspection also ran in a separate Python environment without the Rockwell wheel. [v39 acceptance record](agents/handoff.md#2026-11-28--lpm-043--coding-agent-acceptance-on-windows-v39) · [Earlier Windows smoke tests](agents/handoff.md)
 
-| Selected file | Logix Designer revision | MCP operations exercised |
-| --- | --- | --- |
-| `.ACD` created with the SDK | 38.02 | `get_project` |
-| `.L5K` exported from the same synthetic project | 38.02 | `get_project` |
-| Full `.L5X` exported from the same synthetic project | 38.02 | `get_project`, controller-scope `list_tags` |
-| Rockwell's full `DayOfWeek.L5X` sample | 17.00 | `get_project`, `list_tags` in both scopes, `read_routine` |
+| Saved project revision | Sample | Rockwell Python wheel | Observed result |
+| --- | --- | --- | --- |
+| 39.00 | Synthetic 1756-L85E ACD | 3.0.0 | Shared and inspected ST, previewed a routine description, compared the reviewed ACD and reopened it in Studio. |
+| 39.00 | L5K exported from that ACD | 3.0.0 | Shared and read the same ST routine, exported a full L5X and verified the reviewed description and original ST on readback. |
+| 38.02 | Synthetic ACD and its L5K export | 2.0.2 | Read the controller and saved project fingerprint from each format. |
+| 38.02 | Full L5X | SDK-free | Listed controller tags in a synthetic export. In the quick-start sample, Codex found the controller tag and read its Ladder rung. |
+| 35.00 | Sample ACD and its L5K export | 2.0.2 | Read each with `get_project`. |
+| 17.00 | Rockwell's full `DayOfWeek.L5X` sample | SDK-free | Read the controller, tags in both scopes and saved routine. |
 
 Each successful read returned `source_sha256` matching the selected file's hash. The selected files kept their original hashes after the checks. `get_project` returned the software revisions shown here in `software_revision`.
 
-Earlier Windows smoke tests also passed `get_project` on a 35.00 `.ACD` and its `.L5K` counterpart with Python wheel 2.0.2. GitHub CI checks SDK-free synthetic `.L5X` reads on Windows and Ubuntu with Python 3.12 and 3.13. [Earlier Windows smoke tests](agents/handoff.md) · [CI test matrix](../.github/workflows/ci.yml)
+GitHub CI checks SDK-free synthetic `.L5X` reads on Windows and Ubuntu with Python 3.12 and 3.13. [CI test matrix](../.github/workflows/ci.yml)
 
 ## Verified exports
 
-On the same Windows and SDK versions, revision 38.02 `.ACD` and `.L5K` inputs each produced full `.L5X` and `.L5K` files through `export_project`. The Logix Designer SDK reopened all four artifacts and recovered the saved controller and Structured Text routine. Component exports exercised a program, an equipment phase, a routine, a user-defined data type, an Add-On Instruction, and a two-rung ladder selection. The SDK imported the exported routine into a separate project copy and reported zero errors or warnings. An occupied destination and a missing routine returned tool errors. The source, existing destination, and unrelated file retained their SHA-256 hashes. The SDK-free wheel also passed a byte-for-byte copy of a full `.L5X`.
+With Rockwell Python wheel 2.0.2, revision 38.02 `.ACD` and `.L5K` inputs each produced full `.L5X` and `.L5K` files through `export_project`. The Logix Designer SDK reopened all four artifacts and recovered the saved controller and Structured Text routine. Component exports exercised a program, an equipment phase, a routine, a user-defined data type, an Add-On Instruction, and a two-rung ladder selection. The SDK imported the exported routine into a separate project copy and reported zero errors or warnings. An occupied destination and a missing routine returned tool errors. The source, existing destination, and unrelated file retained their SHA-256 hashes. The SDK-free wheel also passed a byte-for-byte copy of a full `.L5X`.
 
 Logix Designer desktop imported the full `.L5X` exported from `.ACD` and created a separate `.ACD` from it.
 
@@ -60,6 +62,7 @@ The Rockwell Python 2.0.2 SDK documents controller builds from Logix Designer re
 
 | Revision tested on Windows | Observed result |
 | --- | --- |
+| 39.00 | Rockwell wheel 3.0.0 built the ACD containing the reviewed ST routine description with zero diagnostics. The receipt bound the build result to the ACD that Studio reopened. [Acceptance run](agents/handoff.md#2026-11-28--lpm-043--coding-agent-acceptance-on-windows-v39) |
 | 38.02 | The SDK built a reviewed ACD, a full L5X documentation copy, and a full L5X containing a private DINT edit. It rejected an incomplete ST expression with `RxSTX_E_UNEXPECTED_TOKEN` and a separate Ladder fixture with `RxCMP_E_AUDIT_OUTPUTS`. Both fixtures had previously opened. |
 | 37.00 | The installed checker built a synthetic full project and returned `passed`. |
 | 35.00 | The checker returned `manual_required`. The matching Studio desktop opened the synthetic ACD. A manual Verify Controller result is outstanding for that sample. |
@@ -86,6 +89,10 @@ On the Windows 11 build 26200 and SDK wheel 2.0.2 setup above, one MCP session r
 Both rejected files kept their original hashes. The missing-wheel check ran on a Windows host with Studio 5000 and the SDK service installed.
 
 ## Rockwell's SDK requirements
+
+**SDK 3.00.00 with Studio 39.00.** Use the matching Logix Designer installation, the SDK service and the Windows x64 Python wheel supplied by Rockwell. The installed SDK guide lists Python 3.12 through 3.14, .NET 10 and FactoryTalk prerequisites. Starting with Logix Designer v39, FactoryTalk Activation checks the SDK activation's feature version for the project major version. On a default installation the vendor details are in `%PUBLIC%\Documents\Studio 5000\Logix Designer SDK\Documentation\markdown\contents\Licensing.md`. This project's v39 native checks used 64-bit Python 3.12.10. [Install the wheel](../README.md#install) · [Rockwell SDK downloads](https://compatibility.rockwellautomation.com/Pages/Downloads.aspx?c=118&pid=51872)
+
+**SDK 2.02.00.** The following requirements apply to the earlier workstation checks.
 
 Rockwell lists Logix Designer 31 and later for SDK project reads and lists version 38 among the tested releases. SDK 2.02.00 uses Python 3.12 or 3.13 for its Python client. Rockwell lists Windows 10 Pro and Enterprise, Windows 11 Enterprise, and Windows Server 2022 as tested operating systems. [Rockwell SDK 2.02.00 release notes](https://compatibility.rockwellautomation.com/GeneratedReleaseNote.aspx?v1=66601)
 

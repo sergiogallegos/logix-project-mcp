@@ -120,7 +120,7 @@ Build and test installable artifacts, including a Python wheel and Windows setup
 
 Run the complete workflow on a clean documented Windows setup with a sample project. Open `.ACD` in Studio 5000, share it, find and compare logic, preview an offline edit, approve it, verify the new copy, and reopen it or import the component. Also run the SDK-free `.L5X` path and `.L5K` verification. Record evidence for failures and recovery as well as the successful path.
 
-Have an engineer who is new to the tool follow the quick start with a sample full `.L5X` export. Record the time from starting setup to locating a known tag reference in the correct routine and rung, plus any step that required help.
+Time a fresh coding-agent session using the SDK-free quick-start sample. Give the agent the tag name and ask it to locate and verify the saved rung. Check the client's MCP tool activity, returned program, routine, rung text and source fingerprint against the sample. Record the client, elapsed time including setup, time in the client and any intervention required.
 
 ### LPM-044
 

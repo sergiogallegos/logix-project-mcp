@@ -1,10 +1,10 @@
 # logix-project-mcp
 
-A local Model Context Protocol (MCP) server for saved Rockwell Studio 5000 Logix Designer projects. An agent can inspect controller metadata, tags, and routines, compare saved projects, and create offline exports when you enable export. [Official introduction to MCP](https://modelcontextprotocol.io/docs/2026-07-28/getting-started/intro)
+A local Model Context Protocol (MCP) server for saved Rockwell Studio 5000 Logix Designer projects. Ask your coding agent to find a tag reference, explain a saved rung, compare two saves, or preview an offline change. For a reviewed routine description, you can open a separate ACD copy in Studio. These workflows use saved files and run without a physical PLC. [Operator guide](docs/support.md) · [Tested builds and release notes](docs/release-notes.md)
 
 ## Quick start
 
-Use **Codex CLI** or **Claude Code** to find a tag reference and read its rung in the included synthetic project. You need Python 3.12+ with pip and venv, and one of the two clients. The sample works offline after installation, without Studio 5000. [Sample L5X](examples/QuickStart.L5X)
+Use **Codex CLI** or **Claude Code** to find a tag reference and read its rung in the included synthetic project. You need Python 3.12+ with pip and venv, and a client configured to run model prompts. The MCP server reads this sample locally without Studio 5000 or the Rockwell SDK. [Sample L5X](examples/QuickStart.L5X)
 
 If you already have a checkout, open its root directory. For a new checkout, run:
 
@@ -61,7 +61,7 @@ claude mcp get logix-quickstart
 
 Start a fresh session of the client you configured and try this prompt.
 
-> Use the logix-quickstart MCP tools. Call get_project and report the controller and source_sha256. Call find_references for the controller tag SampleReady, then call read_routine for the program and routine you found. Show the rung number and its saved text.
+> Using the logix-quickstart MCP tools, where is the controller tag SampleReady used? Report the controller, saved-file SHA-256, program, routine, rung number and exact ladder text. Verify the rung against the saved routine.
 
 The expected controller is `QuickStart`. The reference is in `MainProgram.MainRoutine`, rung `0`, with saved text `XIC(SampleReady)OTE(SampleLamp);`. To check the fingerprint independently, compare it with the SHA-256 of `examples/QuickStart.L5X`. [Tool arguments and results](docs/mcp-contract.md)
 
@@ -97,6 +97,8 @@ See the [compatibility matrix](docs/compatibility.md) for tested formats and rev
 
 For a full `.L5X` export, install **Python 3.12 or later** with `pip` and `venv`, and use an MCP client that can launch a local stdio server. The Python MCP SDK and XML parser install with the server.
 
+For **Studio 5000 v39** native projects on Windows, install **Logix Designer SDK 3.00.00** and its **3.0.0 Windows x64 wheel** into the Python environment that runs MCP. Rockwell lists Python 3.12 through 3.14, .NET 10, FactoryTalk Linx, FactoryTalk Services Platform and FactoryTalk Activation. The activation feature version must cover the project's Logix Designer major version. [Rockwell SDK downloads](https://compatibility.rockwellautomation.com/Pages/Downloads.aspx?c=118&pid=51872) · [Workstation evidence](docs/compatibility.md#verified-reads)
+
 For native project reads, format conversions, and component exports with the Rockwell SDK 2.02.00, also install:
 
 - **Windows** and **Studio 5000 Logix Designer** 31 or later, with the version needed to open the selected project.
@@ -122,7 +124,9 @@ For plain pip development, activate a virtual environment and run `python -m pip
 
 ## Install
 
-Download the `python-wheel` artifact from a successful GitHub Actions CI run and extract it to a folder named `dist`. From PowerShell in its parent directory, install that wheel into a dedicated environment:
+For a hosted build, download the `python-wheel` artifact from the CI run for your chosen commit and extract it to a folder named `dist`. Development wheels can share the same package version. Match the commit or wheel SHA-256 to the workflow you need. To install directly from this checkout, use the quick start. [Tested build identities](docs/release-notes.md)
+
+From PowerShell in the parent of `dist`, install the wheel into a dedicated environment.
 
 ```powershell
 py -3.12 -m venv .venv
@@ -134,7 +138,7 @@ $wheel = (Get-Item .\dist\logix_project_mcp-*.whl).FullName
 For `.ACD` or `.L5K`, install the Rockwell wheel into the same environment. Adjust the wheel filename for your installation.
 
 ```powershell
-$sdk = Join-Path $env:PUBLIC 'Documents\Studio 5000\Logix Designer SDK\python\logix_designer_sdk-2.0.2-py3-none-any.whl'
+$sdk = Join-Path $env:PUBLIC 'Documents\Studio 5000\Logix Designer SDK\python\logix_designer_sdk-3.0.0-py3-none-win_amd64.whl'
 .\.venv\Scripts\python.exe -m pip install $sdk
 ```
 

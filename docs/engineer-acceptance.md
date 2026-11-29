@@ -2,6 +2,14 @@
 
 This walkthrough follows one saved sample from Studio 5000 through local review and back into Studio. It exercises the installed wheel, uses a private selection file in the run directory, and checks that the original file keeps its SHA-256.
 
+## Verify the coding agent
+
+Start a timer before installing the package in a fresh environment without the Rockwell SDK. Connect Codex CLI or Claude Code to the full `examples/QuickStart.L5X` sample using the [quick start](../README.md#quick-start). Record the time when you submit this prompt in a new client session.
+
+> Where is the controller tag SampleReady used in the selected saved project? Report the controller, source SHA-256, program, routine, rung number and exact ladder text. Verify the rung against the saved routine.
+
+Stop the timer at the agent's answer. In the client tool activity, check that `get_project` identified the saved controller, `find_references` located the tag use, and `read_routine` returned the rung. Compare the result with the source hash and expected rung in the quick start. Record the client version, time from setup to the verified answer, time from prompt to answer, and any intervention. Keep the expected answer out of the prompt.
+
 ## Share, inspect and review
 
 From a repository checkout, install the wheel into a fresh Python environment. Use the Windows native prerequisites and Rockwell wheel for an ACD or L5K input. For the SDK-free check, install only the project wheel in a second environment and use a full L5X sample. [Wheel installation and SDK prerequisites](../README.md#requirements)

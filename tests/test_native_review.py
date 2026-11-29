@@ -4,12 +4,12 @@ import os
 import subprocess
 import sys
 from pathlib import Path
-from tempfile import TemporaryDirectory
 from unittest.mock import Mock, patch
 
 import pytest
 
 from logix_project_mcp import native_review as native
+from logix_project_mcp import project as reader
 from logix_project_mcp.project import (
     ProjectReadError,
     ProjectSnapshot,
@@ -121,8 +121,10 @@ class TestNativeReview:
             "status": "failed",
             "diagnostics": ["Synthetic compiler diagnostic"],
         }
-        with pytest.raises(ProjectReadError, match="Synthetic compiler diagnostic"):
+        with pytest.raises(ProjectReadError, match="Verify Controller") as error:
             await self.publish()
+        assert error.value.code == "export_failed"
+        assert "Synthetic compiler diagnostic" not in str(error.value)
         assert list(self.folder.iterdir()) == [self.source]
         assert self.source.read_bytes() == FULL
 
@@ -178,6 +180,16 @@ class TestNativeReview:
         verified = await asyncio.to_thread(invoke, args)
         assert verified.returncode == 0, verified.stderr
         assert json.loads(verified.stdout) == receipt
+        component = Path(receipt["outputs"]["l5x"])
+        saved_component = component.read_bytes()
+        component.unlink()
+        missing = await asyncio.to_thread(invoke, args)
+        assert missing.returncode == 1
+        assert missing.stdout == ""
+        assert "Check the paths" in missing.stderr
+        assert str(self.folder) not in missing.stderr
+        component.write_bytes(saved_component)
+        assert (await asyncio.to_thread(invoke, args)).returncode == 0
         args[-2] = self.proposal["approval_id"]
         rejected = await asyncio.to_thread(invoke, args)
         assert rejected.returncode == 1
@@ -223,9 +235,10 @@ class TestNativeReview:
                     lambda: self.selection, self.destination, receipt["review_id"]
                 )
 
-    async def test_component_changed_during_build_prevents_publication(self):
+    @pytest.mark.parametrize("filename", ["Routine.L5X", "unexpected.log"])
+    async def test_bundle_changed_during_build_prevents_publication(self, filename):
         async def alter_component(acd, digest, *, known_revision):
-            acd.with_name("Routine.L5X").write_bytes(b"altered")
+            acd.with_name(filename).write_bytes(b"altered")
             return {"status": "passed"}
 
         self.build.side_effect = alter_component
@@ -264,12 +277,25 @@ class TestNativeReview:
     async def test_failed_or_cancelled_import_never_publishes(self):
         assert await self.publish(lambda _: False) is None
         self.importer.assert_not_awaited()
+
+        async def interrupt_import(name, action, mode, acd, component, xpath):
+            Path(acd).write_bytes(b"incomplete import")
+            raise failure
+
+        self.importer.side_effect = interrupt_import
         for failure in (ProjectReadError("sdk_error", "import failed"), asyncio.CancelledError()):
-            self.importer.side_effect = failure
             with pytest.raises(type(failure)):
                 await self.publish()
             assert list(self.folder.iterdir()) == [self.source]
             assert self.source.read_bytes() == FULL
+        self.importer.side_effect = self.import_xml
+        receipt = await self.publish()
+        assert (
+            await native.check_native_approval(
+                lambda: self.selection, self.destination, receipt["review_id"]
+            )
+            == receipt
+        )
 
     async def test_new_save_and_selection_switch_during_review(self):
         def save(_):
@@ -337,7 +363,7 @@ class TestNativeReview:
     reason="Synthetic Windows SDK routine documentation sample required",
 )
 @pytest.mark.anyio
-async def test_reopened_native_and_component():
+async def test_reopened_native_and_component(tmp_path):
     source = Path(os.environ["LOGIX_PROJECT_MCP_TEST_NATIVE_OUTPUT_ACD"]).resolve()
     selection = ProjectSelection(source)
     fingerprint = native.sha256_file(source)
@@ -345,19 +371,36 @@ async def test_reopened_native_and_component():
     proposal = create_proposal(
         selection, snapshot, [{**OPERATIONS[0], "description": "Native review sample"}]
     )
-    with TemporaryDirectory() as tmp:
-        output = Path(tmp) / "Approved"
-        receipt = await native.publish_native(
+    output = tmp_path / "Approved"
+
+    async def publish():
+        return await native.publish_native(
             lambda: selection, proposal, proposal["approval_id"], output, lambda _: True
         )
-        assert receipt["build"]["status"] == "passed"
-        assert receipt["build"]["artifact_sha256"] == receipt["sha256"]["acd"]
-        assert (
-            await native.check_native_approval(lambda: selection, output, receipt["review_id"])
-        ) == receipt
-        for kind, filename in receipt["outputs"].items():
-            assert native.sha256_file(Path(filename)) == receipt["sha256"][kind]
-        assert (
-            parse_l5x(output / "Routine.L5X").findtext(".//Routine[@Use='Target']/Description")
-        ) == "Native review sample"
+
+    async def interrupt_import(name, action, *args):
+        assert action == "import"
+        # Launch the normal child, then expire only this import's deadline.
+        with patch.object(reader, "SDK_TIMEOUT_SECONDS", 0):
+            await reader.run_sdk_worker(name, action, *args)
+
+    with patch.object(native, "run_sdk_worker", interrupt_import):
+        with pytest.raises(ProjectReadError) as error:
+            await publish()
+    assert error.value.code == "sdk_timeout"
+    assert not list(tmp_path.iterdir())
+    assert native.sha256_file(source) == fingerprint
+
+    receipt = await publish()
+    assert receipt["build"]["status"] == "passed"
+    assert receipt["build"]["artifact_sha256"] == receipt["sha256"]["acd"]
+    assert (
+        await native.check_native_approval(lambda: selection, output, receipt["review_id"])
+        == receipt
+    )
+    for kind, filename in receipt["outputs"].items():
+        assert native.sha256_file(Path(filename)) == receipt["sha256"][kind]
+    assert (
+        parse_l5x(output / "Routine.L5X").findtext(".//Routine[@Use='Target']/Description")
+    ) == "Native review sample"
     assert native.sha256_file(source) == fingerprint

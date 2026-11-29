@@ -4,6 +4,7 @@ import argparse
 import asyncio
 import json
 import os
+import stat
 import sys
 from collections.abc import Callable
 from copy import deepcopy
@@ -137,9 +138,18 @@ async def check_native_approval(
 
 
 def sha256_file(path: Path) -> str:
-    """Hash the current bytes of a staged native project or its component."""
+    """Hash a regular review file and reject a replacement or save during the read."""
+    info = path.lstat()
+    if not stat.S_ISREG(info.st_mode):
+        raise ProjectReadError("artifact_unavailable", "Expected a regular review file.")
+    version = file_version(info)
     with path.open("rb") as stream:
-        return file_digest(stream, "sha256").hexdigest()
+        if file_version(os.fstat(stream.fileno())) != version:
+            raise ProjectReadError("artifact_changed", "A review file was replaced before hashing.")
+        digest = file_digest(stream, "sha256").hexdigest()
+    if file_version(path.lstat()) != version:
+        raise ProjectReadError("artifact_changed", "A review file changed during hashing.")
+    return digest
 
 
 def patch_component(path: Path, target: RoutineComponent, proposal: Proposal) -> None:
@@ -334,14 +344,12 @@ async def publish_native(
         if build["status"] == "failed":
             raise ProjectReadError(
                 "export_failed",
-                "Logix Designer rejected the staged project. " + "\n".join(build["diagnostics"]),
+                "Logix Designer rejected the staged project. "
+                "Run Verify Controller on an offline working copy to inspect the compiler diagnostics.",
             )
+        source_version = file_version(selection.path.lstat())
         if await snapshot_source(selection.path, folder / "latest.ACD") != fingerprint:
             raise ProjectReadError("project_changed", "The source changed during native review.")
-        if current() != selection:
-            raise ProjectReadError(
-                "selection_changed", "The project selection changed during native review."
-            )
         record: NativeApproval = {
             "schema_version": 1,
             "decision": "approved_native_copy",
@@ -358,12 +366,19 @@ async def publish_native(
         with staged_record.open("xb") as stream:
             stream.write(encoded)
         if (
-            sha256_file(bundle / component.name) != component_hash
+            {path.name for path in bundle.iterdir()} != {acd.name, component.name, approval.name}
+            or sha256_file(bundle / component.name) != component_hash
             or sha256_file(bundle / acd.name) != acd_hash
             or sha256_file(staged_record) != review_id
         ):
             raise ProjectReadError(
                 "artifact_changed", "A verified output changed before publication."
+            )
+        if file_version(selection.path.lstat()) != source_version:
+            raise ProjectReadError("project_changed", "The source changed during native review.")
+        if current() != selection:
+            raise ProjectReadError(
+                "selection_changed", "The project selection changed during native review."
             )
         # Windows rename publishes both artifacts and the approval together without replacing an existing directory.
         try:
@@ -432,8 +447,15 @@ def main() -> None:
         if result is None:
             raise SystemExit(2)
         print(json.dumps(result))
-    except (ProjectReadError, OSError, ValueError) as exc:
-        parser.exit(1, f"{exc}\n")
+    except ProjectReadError as exc:
+        parser.exit(1, f"{exc.code}: {exc}\n")
+    except OSError:
+        parser.exit(
+            1,
+            "Could not access the review files. Check the paths, space and file locks, then retry.\n",
+        )
+    except ValueError:
+        parser.exit(1, "Invalid review data. Check the proposal or approval record and retry.\n")
 
 
 if __name__ == "__main__":

@@ -2,11 +2,9 @@
 
 **1.0 outcome.** An engineer can select the project they have open in Studio 5000, share its latest saved `.ACD` with an MCP client, inspect and compare the project, review a proposed offline edit, and reopen a validated `.ACD` copy or import the reviewed `.L5X` component into Studio 5000. The server also supports the documented `.L5K` and `.L5X` workflows.
 
-**Current progress.** The Studio walkthrough covers opening a reviewed ACD, importing its routine into a separate offline project and preserving pending editor work. LPM-040 is next for failure recovery on native outputs. [Studio handoff](../studio-5000-integration.md#open-a-reviewed-acd-or-import-its-routine) · [Verification evidence](handoff.md)
+**Current progress.** The 1.0.0 candidate is in release review. The gate requires CI and Windows verification against its wheel and maintainer approval for publication. [Operator guide](../support.md) · [Tested builds](../release-notes.md) · [Acceptance evidence](handoff.md#2026-11-28--lpm-043--coding-agent-acceptance-on-windows-v39)
 
 Follow the [agent workflow](README.md) and record acceptance evidence in the [handoff log](handoff.md). Each task links to its deliverable and verification criteria.
-
-[LPM-040](tasks.md#lpm-040) covers recovery on the existing inspection, sharing and L5X export paths. Hardening for reviewed native outputs depends on LPM-033.
 
 | Task | Deliverable | Depends on | Status | Owner |
 | --- | --- | --- | --- | --- |
@@ -33,12 +31,12 @@ Follow the [agent workflow](README.md) and record acceptance evidence in the [ha
 | [LPM-034](tasks.md#lpm-034) | Logix verification and preservation checks | LPM-003, LPM-033 | Done (SDK builds and manual fallback) | Codex on `main` |
 | [LPM-035](tasks.md#lpm-035) | Local review, approval, and artifact finalization | LPM-030, LPM-034 | Done | Codex on `main` |
 | [LPM-023](tasks.md#lpm-023) | Open or import reviewed artifacts in Studio 5000 | LPM-022, LPM-035 | Done | Codex on `main` |
-| [LPM-040](tasks.md#lpm-040) | Failure recovery, file boundaries, and diagnostics | LPM-002, LPM-021, LPM-033 | In progress | Codex on `main` |
+| [LPM-040](tasks.md#lpm-040) | Failure recovery, file boundaries, and diagnostics | LPM-002, LPM-021, LPM-033 | Done | Codex on `main` |
 | [LPM-041](tasks.md#lpm-041) | Large-project performance and reliability | LPM-013, LPM-014, LPM-016, LPM-040 | Done | Codex on `main` |
 | [LPM-042](tasks.md#lpm-042) | Packaging, clean installs, and release CI | LPM-001, LPM-022, LPM-035, LPM-040 | Done | Codex on `main` |
-| [LPM-043](tasks.md#lpm-043) | End-to-end engineer acceptance | LPM-003, LPM-023, LPM-041, LPM-042 | In progress (full L5X documentation workflow) | Codex on `main` |
-| [LPM-044](tasks.md#lpm-044) | User documentation and support guide | LPM-042, LPM-043 | In progress (0.1.0 development guide verified) | Codex on `main` |
-| [LPM-045](tasks.md#lpm-045) | Review and publish 1.0 | LPM-004, LPM-044 | Planned | — |
+| [LPM-043](tasks.md#lpm-043) | End-to-end offline workflow and coding-agent acceptance | LPM-003, LPM-023, LPM-041, LPM-042 | Done | Codex on `main` |
+| [LPM-044](tasks.md#lpm-044) | User documentation and support guide | LPM-042, LPM-043 | Done | Codex on `main` |
+| [LPM-045](tasks.md#lpm-045) | Review and publish 1.0 | LPM-004, LPM-044 | In progress | Codex on `release/1.0.0` |
 | [LPM-050](tasks.md#lpm-050) | Read-only diagnostics feasibility | LPM-016, LPM-024 | Done | Codex on `main` |
 
 ## 1.0 release gate

@@ -59,7 +59,9 @@ async def process_project(
         sys.exit(WorkerFailure.RUNTIME_LOAD)
 
     with await LogixProject.open_logix_project(str(source)) as project:
-        if import_routine:
+        if collision_options is not None:
+            if component_xpath is None:
+                raise ValueError("Routine import requires a component selector.")
             await project.partial_import_from_xml_file(
                 component_xpath,
                 str(destination),

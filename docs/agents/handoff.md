@@ -259,6 +259,40 @@ With a separate editor holding an unsaved change, the operator opened a fresh co
 
 Independent MCP reads through the installed wheel and Rockwell SDK 2.0.2 reopened the source, published ACD and Studio import result. All three identified controller `McpSnapshotSample` at software revision 38.02. Both edited copies contained the approved description, `Verified native review on synthetic project`, and the original routine's structured-text sections. The installed build checker passed the saved import result at its recorded SHA-256 with zero diagnostics. LPM-040 is next for native output recovery.
 
+## 2026-11-28 · LPM-040 · Done · Codex on `main`
+
+The native reviewer checks the three expected bundle entries, their hashes, the selected source and the selection before publication. File access and invalid review data have retry guidance. A failed native build points the reviewer to Verify Controller. Portable tests cover a partially written scratch ACD, an unexpected staged file, cleanup, and a successful retry against the same source and destination. [Recovery instructions](../support.md#recover-a-native-review) · [Native test procedure](../../BUILD.md#local-development)
+
+On Windows build 26300, Python 3.12.10 x64, Logix Designer 39.00 and Rockwell Python wheel 3.0.0, the MCP doctor opened an SDK-created 1756-L85E sample. A second synthetic ACD with the ST routine `MainProgram.InspectText` exercised the real native review. The test expired the import worker's deadline immediately after launch. It observed `sdk_timeout`, an empty output parent and an intact source. Retrying with the original approval ID produced a complete bundle. SDK readback and build passed with zero diagnostics. The reviewed ACD from the focused run had SHA-256 `6c904978fbd05c44b30bc5d919b712ee06575f692e6f817d3a26dad1573131c1`. Studio opened a byte-identical working copy named `StudioRecovery.ACD` and displayed controller `McpRecovery39`. The saved source retained SHA-256 `74f1bc459471d4eb6e09276e1d470c0e60ffcbfb5ed52a871b979b46b986ef24`.
+
+A fresh MCP session read the reviewed description and original ST line from the desktop working copy after Studio closed it. The returned fingerprint matched the published ACD. Ruff formatting, Ruff lint and Pyright passed. The full pytest run with both native ACD checks enabled reported 63 passed, 4 skipped and 40 subtests passed.
+
+Rockwell's installed SDK 3.00.00 release notes list LogixEdge controller support, LPF export for LogixEdge, and Python 3.14 support. The functional changes include version-based activation, an increased online tag-transfer limit of 65,000 bytes per operation, removal of the corresponding offline limit and optional encryption for FactoryTalk Live Data communication. The v39 tests exercised the ACD and routine L5X workflow on a 1756-L85E. LPM-043 is next for independent engineer acceptance. [SDK distribution](https://compatibility.rockwellautomation.com/Pages/Downloads.aspx?c=118&pid=51872)
+
+## 2026-11-28 · LPM-043 · Coding-agent acceptance on Windows v39
+
+At the maintainer's direction, the timed quick start uses a fresh coding-agent session. The test operator supplied the tag name and asked for its location and exact saved ladder text. Codex CLI 0.172.0 selected `get_project`, `find_references` and `read_routine`. Its three successful responses identified the same source SHA-256, `f894833ed913e535b17254eacd974958e29e85b9379f90afe4ae6a9e452ee28a`. The trace located one controller-tag reference to `SampleReady` in `MainProgram.MainRoutine`, rung `0`. The agent reported the saved instruction `XIC(SampleReady)OTE(SampleLamp);`.
+
+The successful run took **36.9 s** from fresh Python environment creation through the verified answer, including **16.3 s** in the client. This measurement used an already-built wheel, an authenticated client and a process-local MCP configuration. The first client tried, Claude Code 2.1.195, reported it was signed out. The timed Codex trial completed from a single prompt. [Repeat the agent check](../engineer-acceptance.md#verify-the-coding-agent)
+
+The offline tests used two fresh Python 3.12.10 x64 environments on the Windows build 26300 workstation with Studio 5000 already installed. Both installed the same local wheel (SHA-256 `38b3d14c74862e50b5e7ddaf1d25a3f87184e03bdb2d9d2ca87e34518aba181f`) and passed dependency checks. Only the native environment received Rockwell wheel 3.0.0. Codex acted as the local test operator at the approval prompts for these synthetic samples.
+
+| Saved sample | Observed result |
+| --- | --- |
+| v39.00 ACD | Opened in Studio, shared through the installed helper, found and read `MainProgram.InspectText`. Refreshing the selection caused the old preview to fail. A fresh preview and local approval produced a reviewed ACD and routine L5X. The retained review ID passed the local check, the SDK build returned zero diagnostics, and MCP compared the two ACDs and read the original ST with the approved description. Studio reopened a byte-identical copy of the reviewed ACD. |
+| v39.00 L5K | MCP exported the ACD as L5K and the installed acceptance runner shared the export. It recovered from a stale selection, compared the baseline and reviewed full L5X, and read back the reviewed description and original routine sections. |
+| SDK-free L5X | The sample passed the doctor and the goal-based agent lookup. The separate documentation review rejected a stale proposal, verified one routine description change and reopened the approved L5X through MCP. |
+
+The source ACD retained SHA-256 `74f1bc459471d4eb6e09276e1d470c0e60ffcbfb5ed52a871b979b46b986ef24`. The reviewed ACD and its desktop working copy matched `7f3728f1c660bc4aa52ccd89e020bf4273b9ef63b8c97cbd4ee8769c71fc2631`. The L5K source retained `cd76fc5f5a7d6de4b4b65a9bfe51555aa9deed4da4b43949d09fb46bd681d153`. LPM-043 is done. LPM-044 is next for final documentation.
+
+## 2026-11-28 · LPM-044 · Done · Codex on `main`
+
+The operator guide now routes an ACD routine-description request directly to native review and a full L5X request to the appropriate description, tag or routine reviewer. The compatibility matrix identifies the SDK wheel and operations exercised for each saved format and revision. The release notes distinguish the November 28 local acceptance wheel from the earlier hosted wheel and link the v38 unsaved-editor observations separately from the v39 helper and reopen evidence. [Operator guide](../support.md) · [Compatibility](../compatibility.md) · [Release notes](../release-notes.md)
+
+On Windows build 26300, installed the LPM-043 wheel (`38b3d14c74862e50b5e7ddaf1d25a3f87184e03bdb2d9d2ca87e34518aba181f`) into a fresh Python 3.12.10 x64 environment. Before adding Rockwell, the doctor and a stdio client read the SDK-free sample, located `SampleReady`, verified rung 0 of `MainProgram.MainRoutine` and matched the file hash. After installing the vendor's 3.0.0 wheel in that same environment, the inherited and reduced doctor launches both opened the v39.00 synthetic ACD. Both installation stages passed `pip check`. The native reviewer's `--check` command matched the original shared selection, retained review ID and published ACD and routine L5X hashes.
+
+The installed menu helper exercised install and removal on a copy of the workstation's Custom Tools XML. Repeating either operation reported no change and the installed configuration retained its hash. The earlier LPM-043 run records the real coding-agent prompt and Studio reopen. LPM-045 is ready to select and verify the release commit and obtain maintainer approval for publication.
+
 ## Handoff entry template
 
 Add an entry with the date, task ID, status, owner, and branch or worktree. Record the result, verification evidence, outstanding limitations or blockers, and next ready task. Link files or runs that support the status.
