@@ -8,6 +8,7 @@ dist/
 .local/
 *.[Aa][Cc][Dd]
 *.[Ll]5[KkXx]
+!/examples/QuickStart.L5X
 *.[Ll]5[Xx].approval.json
 *.[Aa][Cc][Dd].approval.json
 *.nupkg

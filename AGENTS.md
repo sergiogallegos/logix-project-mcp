@@ -4,6 +4,8 @@
 
 ## Start here
 
+To **use the MCP server from Codex CLI or Claude Code**, follow the [agent quick start](README.md#quick-start). It covers installation from this checkout, client registration, and a first tool call on a synthetic full L5X. For an existing connection, use `get_project` to identify the selected controller, routines, and saved-file fingerprint. Use the names it returns for subsequent calls. [Tool contract](docs/mcp-contract.md)
+
 - [BUILD.md](BUILD.md) covers packaging and validation.
 - [CONTRIBUTING.md](CONTRIBUTING.md) describes how to prepare and report changes.
 - [Architecture](docs/architecture.md) describes the project data flow and current boundaries.

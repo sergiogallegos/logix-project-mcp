@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<RSLogix5000Content TargetType="Controller" SoftwareRevision="38.02">
+  <Controller Name="QuickStart">
+    <Tags>
+      <Tag Name="SampleReady" TagType="Base" DataType="BOOL"/>
+      <Tag Name="SampleLamp" TagType="Base" DataType="BOOL"/>
+    </Tags>
+    <Programs>
+      <Program Name="MainProgram" MainRoutineName="MainRoutine">
+        <Routines>
+          <Routine Name="MainRoutine" Type="RLL">
+            <RLLContent>
+              <Rung Number="0" Type="N">
+                <Text><![CDATA[XIC(SampleReady)OTE(SampleLamp);]]></Text>
+              </Rung>
+            </RLLContent>
+          </Routine>
+        </Routines>
+      </Program>
+    </Programs>
+  </Controller>
+</RSLogix5000Content>

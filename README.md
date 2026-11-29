@@ -2,7 +2,72 @@
 
 A local Model Context Protocol (MCP) server for saved Rockwell Studio 5000 Logix Designer projects. An agent can inspect controller metadata, tags, and routines, compare saved projects, and create offline exports when you enable export. [Official introduction to MCP](https://modelcontextprotocol.io/docs/2026-07-28/getting-started/intro)
 
-Start with the [first project read](#quick-start) to check your installation. For an existing setup, see the [operator and troubleshooting guide](docs/support.md) or the [0.1.0 development notes](docs/release-notes.md).
+## Quick start
+
+Use **Codex CLI** or **Claude Code** to find a tag reference and read its rung in the included synthetic project. You need Python 3.12+ with pip and venv, and one of the two clients. The sample works offline after installation, without Studio 5000. [Sample L5X](examples/QuickStart.L5X)
+
+If you already have a checkout, open its root directory. For a new checkout, run:
+
+```sh
+git clone https://github.com/sergiogallegos/logix-project-mcp.git
+cd logix-project-mcp
+```
+
+### 1. Install from the checkout
+
+Run one block from the repository root. Keep the shell open for the registration step.
+
+**Windows PowerShell**
+
+```powershell
+py -3.12 -m venv .venv
+$logix_python = (Resolve-Path .venv/Scripts/python.exe).Path
+$logix_project = (Resolve-Path examples/QuickStart.L5X).Path
+& $logix_python -m pip install .
+& $logix_python -m logix_project_mcp.doctor --project $logix_project
+```
+
+**macOS or Linux**
+
+```sh
+python3.12 -m venv .venv
+logix_python="$(pwd -P)/.venv/bin/python"
+logix_project="$(pwd -P)/examples/QuickStart.L5X"
+"$logix_python" -m pip install .
+"$logix_python" -m logix_project_mcp.doctor --project "$logix_project"
+```
+
+Look for `[PASS] MCP SDK-free launch`. The doctor starts a local server and calls `get_project` through MCP. If it fails, use the reported diagnostic before configuring the client. [Troubleshooting](docs/support.md)
+
+### 2. Register in your coding agent
+
+Choose one block. Both work in PowerShell and POSIX shells using the absolute paths set above. The name `logix-quickstart` identifies this sample connection.
+
+**Codex CLI** saves the registration in your Codex configuration. [Codex MCP documentation](https://learn.chatgpt.com/docs/extend/mcp?surface=cli)
+
+```sh
+codex mcp add logix-quickstart -- "$logix_python" -m logix_project_mcp.server --project "$logix_project"
+codex mcp get logix-quickstart
+```
+
+**Claude Code** uses a private registration scoped to the current project directory. Run this block in the workspace where you will start Claude. [Claude Code MCP documentation](https://code.claude.com/docs/en/mcp)
+
+```sh
+claude mcp add --transport stdio --scope local logix-quickstart -- "$logix_python" -m logix_project_mcp.server --project "$logix_project"
+claude mcp get logix-quickstart
+```
+
+### 3. Verify a tool call
+
+Start a fresh session of the client you configured and try this prompt.
+
+> Use the logix-quickstart MCP tools. Call get_project and report the controller and source_sha256. Call find_references for the controller tag SampleReady, then call read_routine for the program and routine you found. Show the rung number and its saved text.
+
+The expected controller is `QuickStart`. The reference is in `MainProgram.MainRoutine`, rung `0`, with saved text `XIC(SampleReady)OTE(SampleLamp);`. To check the fingerprint independently, compare it with the SHA-256 of `examples/QuickStart.L5X`. [Tool arguments and results](docs/mcp-contract.md)
+
+For a real inspection, register the engineer-selected full export under `logix-project-mcp` using its absolute path. For a workstation that switches projects through Studio, configure a shared selection file. Native `.ACD` and `.L5K` reads require the licensed Rockwell SDK on Windows. [Shared selection](#share-a-project-from-windows) · [Native requirements](#requirements) · [Install from a wheel](#install)
+
+## Supported projects
 
 | Format | How the server reads it |
 | --- | --- |
@@ -75,7 +140,7 @@ $sdk = Join-Path $env:PUBLIC 'Documents\Studio 5000\Logix Designer SDK\python\lo
 
 The wheel includes the Windows sharing helper and the `logix-project-mcp-menu` installer. Keep the environment at a stable path for the Studio menu and MCP client. [Studio menu setup](docs/studio-5000-integration.md#install-send-current-project-to-agent) · [Upgrades and removal](BUILD.md#upgrade-or-remove-a-wheel-installation)
 
-## Quick start
+### Verify a wheel installation
 
 1. Install the wheel in a dedicated environment using the [installation commands](#install). A full project L5X export works without Studio or the Rockwell SDK. For a saved ACD or L5K, also complete the Windows SDK and license setup under [Requirements](#requirements).
 2. In PowerShell, set `$sample` to an existing full project export and run the installed diagnostic. The example uses the optional Rockwell sample pack. If you have your own full L5X, substitute its absolute path.
