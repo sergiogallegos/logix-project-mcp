@@ -12,6 +12,7 @@
 ## Source map
 
 - `src/logix_project_mcp/server.py` defines the stdio server, user-selected project path, and MCP tools.
+- `src/logix_project_mcp/schemas.py` defines the transport-level request and response shapes. Keep project operations in the domain modules. Tool names, handler descriptions, schemas, and error metadata are client-facing.
 - `src/logix_project_mcp/project.py` handles L5X parsing and SDK-backed snapshots of ACD and L5K files.
 - `src/logix_project_mcp/_sdk_worker.py` hosts the Rockwell SDK in a child process.
 - `src/logix_project_mcp/doctor.py` checks local prerequisites and verifies a read through an MCP subprocess.
@@ -23,5 +24,9 @@
 - Use the [change verification skill](.agents/skills/verify-logix-mcp-change/SKILL.md) when changing server code, packaging, tool schemas, or project parsing.
 
 ## Working agreements
+
+Use absolute imports, snake_case function names, and annotated parameters and return values. Write Google-style docstrings for public functions. Explain significant arguments, return values, and caller-visible failures with `Args`, `Returns`, and `Raises` sections where useful. Document wire records in the MCP contract or source comments because Pydantic includes class docstrings in the published schema.
+
+Use the development extra, the 100-column Ruff formatter, Ruff lint, and Pyright. Run pytest through the environment's Python. Write async tests with the AnyIO pytest marker and the shared asyncio backend fixture. Follow the exact commands in [BUILD.md](BUILD.md#local-development).
 
 This release reads saved projects offline. Preserve the selected source file and keep the Rockwell SDK optional for `.L5X` exports. Reserve stdout for MCP messages and keep diagnostics on stderr. Use synthetic exports or Rockwell sample projects in validation. Keep customer projects and vendor packages out of commits.

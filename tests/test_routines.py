@@ -1,10 +1,10 @@
 import hashlib
 import sys
-import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from xml.etree.ElementTree import fromstring
 
+import pytest
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
@@ -55,100 +55,116 @@ and its spacing  ]]></Comment><Text><![CDATA[  XIC(Ready)OTE(Done);  ]]></Text><
 </RSLogix5000Content>"""
 
 
-class RoutineInspectionTests(unittest.IsolatedAsyncioTestCase):
-    async def test_inspection_over_stdio(self):
-        with TemporaryDirectory() as directory:
-            project = Path(directory) / "Routines.L5X"
-            project.write_bytes(EXPORT)
-            fingerprint = hashlib.sha256(EXPORT).hexdigest()
-            params = StdioServerParameters(
-                command=sys.executable,
-                args=["-m", "logix_project_mcp.server", "--project", str(project)],
+@pytest.mark.anyio
+async def test_inspection_over_stdio():
+    with TemporaryDirectory() as directory:
+        project = Path(directory) / "Routines.L5X"
+        project.write_bytes(EXPORT)
+        fingerprint = hashlib.sha256(EXPORT).hexdigest()
+        params = StdioServerParameters(
+            command=sys.executable,
+            args=["-m", "logix_project_mcp.server", "--project", str(project)],
+        )
+        async with (
+            stdio_client(params) as (reader, writer),
+            ClientSession(reader, writer) as client,
+        ):
+            await client.initialize()
+            tools = {tool.name: tool for tool in (await client.list_tools()).tools}
+            tool = tools["read_routine"]
+            assert set(tool.inputSchema["required"]) == {"program", "routine"}
+            assert "inspection" in tool.outputSchema["required"]
+            summary = await client.call_tool("get_project")
+            assert not summary.isError, summary.content
+            assert {"name": "Vendor", "type": "FBD"} in (
+                summary.structuredContent["programs"][0]["routines"]
             )
-            async with stdio_client(params) as (reader, writer), ClientSession(reader, writer) as client:
-                await client.initialize()
-                tools = {tool.name: tool for tool in (await client.list_tools()).tools}
-                tool = tools["read_routine"]
-                self.assertEqual(set(tool.inputSchema["required"]), {"program", "routine"})
-                self.assertIn("inspection", tool.outputSchema["required"])
-                summary = await client.call_tool("get_project")
-                self.assertFalse(summary.isError, summary.content)
-                self.assertIn({"name": "Vendor", "type": "FBD"}, summary.structuredContent["programs"][0]["routines"])
 
-                async def read(routine, program="Main", status="readable"):
-                    result = await client.call_tool("read_routine", {"program": program, "routine": routine})
-                    self.assertFalse(result.isError, result.content)
-                    self.assertEqual(result.structuredContent["source_sha256"], fingerprint)
-                    inspection = result.structuredContent["inspection"]
-                    self.assertEqual(inspection["status"], status)
-                    self.assertEqual(inspection["routine"].casefold(), routine.casefold())
-                    self.assertEqual(inspection["program"].casefold(), program.casefold())
-                    self.assertEqual(result.content[0].text, result.structuredContent["result"] or inspection["message"])
-                    return result.structuredContent
+            async def read(routine, program="Main", status="readable"):
+                result = await client.call_tool(
+                    "read_routine", {"program": program, "routine": routine}
+                )
+                assert not result.isError, result.content
+                assert result.structuredContent["source_sha256"] == fingerprint
+                inspection = result.structuredContent["inspection"]
+                assert inspection["status"] == status
+                assert inspection["routine"].casefold() == routine.casefold()
+                assert inspection["program"].casefold() == program.casefold()
+                assert result.content[0].text == (
+                    result.structuredContent["result"] or inspection["message"]
+                )
+                return result.structuredContent
 
-                ladder = await read("ladder", "main")
-                inspection = ladder["inspection"]
-                self.assertEqual(inspection["qualified_name"], "Program:Main.Ladder")
-                self.assertEqual((inspection["language"], inspection["description"]), ("RLL", "Ladder example"))
-                rungs = inspection["sections"][0]["rungs"]
-                self.assertEqual(rungs[0], {
-                    "number": "07", "type": "N", "text": "  XIC(Ready)OTE(Done);  ",
+            ladder = await read("ladder", "main")
+            inspection = ladder["inspection"]
+            assert inspection["qualified_name"] == "Program:Main.Ladder"
+            assert (inspection["language"], inspection["description"]) == ("RLL", "Ladder example")
+            rungs = inspection["sections"][0]["rungs"]
+            assert rungs[0] == (
+                {
+                    "number": "07",
+                    "type": "N",
+                    "text": "  XIC(Ready)OTE(Done);  ",
                     "comment": "  Keep <this> comment\nand its spacing  ",
-                })
-                self.assertEqual(fromstring(ladder["result"]).findtext("RLLContent/Rung/Text"), rungs[0]["text"])
-                self.assertIsNone(rungs[1]["text"])
-                self.assertIsNone(rungs[1]["comment"])
-                other = (await read("Ladder", "Other"))["inspection"]
-                self.assertEqual(other["qualified_name"], "Program:Other.Ladder")
-                self.assertEqual(other["sections"][0]["rungs"][0]["text"], "Other program")
+                }
+            )
+            assert (
+                fromstring(ladder["result"]).findtext("RLLContent/Rung/Text") == (rungs[0]["text"])
+            )
+            assert rungs[1]["text"] is None
+            assert rungs[1]["comment"] is None
+            other = (await read("Ladder", "Other"))["inspection"]
+            assert other["qualified_name"] == "Program:Other.Ladder"
+            assert other["sections"][0]["rungs"][0]["text"] == "Other program"
 
-                st = (await read("TextRoutine"))["inspection"]
-                self.assertEqual(st["language"], "ST")
-                original, pending, tested = st["sections"]
-                self.assertEqual(original["lines"], [
+            st = (await read("TextRoutine"))["inspection"]
+            assert st["language"] == "ST"
+            original, pending, tested = st["sections"]
+            assert original["lines"] == (
+                [
                     {"number": "0", "text": "  (* exact comment *)  "},
                     {"number": "1", "text": "\tIF Sample < 2 THEN  "},
                     {"number": "2", "text": ""},
-                ])
-                self.assertEqual(
-                    [section["attributes"]["OnlineEditType"] for section in st["sections"]],
-                    ["Original", "PendingEdits", "TestEdits"],
-                )
-                self.assertEqual(pending["lines"][0]["text"], "pending")
-                self.assertEqual(tested["lines"][0]["text"], "tested")
+                ]
+            )
+            assert [section["attributes"]["OnlineEditType"] for section in st["sections"]] == (
+                ["Original", "PendingEdits", "TestEdits"]
+            )
+            assert pending["lines"][0]["text"] == "pending"
+            assert tested["lines"][0]["text"] == "tested"
 
-                fbd = (await read("Blocks"))["inspection"]
-                self.assertEqual(fbd["language"], "FBD")
-                sheet, = fbd["sections"][0]["elements"]
-                self.assertEqual((sheet["kind"], sheet["attributes"]["Number"]), ("Sheet", "3"))
-                description, block, wire, text_box = sheet["children"]
-                self.assertEqual(description["text"], "Sheet comment")
-                self.assertEqual((block["attributes"]["X"], block["attributes"]["Y"]), ("16", "25"))
-                self.assertEqual(wire["attributes"], {"FromID": "1", "FromParam": "Dest", "ToID": "2"})
-                self.assertEqual(text_box["children"][0]["text"], "  diagram note  ")
+            fbd = (await read("Blocks"))["inspection"]
+            assert fbd["language"] == "FBD"
+            (sheet,) = fbd["sections"][0]["elements"]
+            assert (sheet["kind"], sheet["attributes"]["Number"]) == ("Sheet", "3")
+            description, block, wire, text_box = sheet["children"]
+            assert description["text"] == "Sheet comment"
+            assert (block["attributes"]["X"], block["attributes"]["Y"]) == ("16", "25")
+            assert wire["attributes"] == {"FromID": "1", "FromParam": "Dest", "ToID": "2"}
+            assert text_box["children"][0]["text"] == "  diagram note  "
 
-                sfc = (await read("Chart"))["inspection"]
-                self.assertEqual(sfc["language"], "SFC")
-                step, transition, link = sfc["sections"][0]["elements"]
-                self.assertEqual((step["kind"], transition["attributes"]["Y"]), ("Step", "225"))
-                action = step["children"][0]
-                body, = action["children"]
-                content, = body["children"]
-                self.assertEqual(content["children"][0]["text"], "  Value := 1;  ")
-                self.assertEqual(link["attributes"], {"FromID": "0", "ToID": "2"})
+            sfc = (await read("Chart"))["inspection"]
+            assert sfc["language"] == "SFC"
+            step, transition, link = sfc["sections"][0]["elements"]
+            assert (step["kind"], transition["attributes"]["Y"]) == ("Step", "225")
+            action = step["children"][0]
+            (body,) = action["children"]
+            (content,) = body["children"]
+            assert content["children"][0]["text"] == "  Value := 1;  "
+            assert link["attributes"] == {"FromID": "0", "ToID": "2"}
 
-                for name, description in (("Vendor", "Visible description"), ("Locked", None)):
-                    protected = await read(name, status="protected")
-                    self.assertEqual(protected["inspection"]["sections"], [])
-                    self.assertEqual(protected["inspection"]["description"], description)
-                    self.assertEqual(protected["result"], "")
-                    self.assertIsNotNone(protected["inspection"]["message"])
+            for name, description in (("Vendor", "Visible description"), ("Locked", None)):
+                protected = await read(name, status="protected")
+                assert protected["inspection"]["sections"] == []
+                assert protected["inspection"]["description"] == description
+                assert protected["result"] == ""
+                assert protected["inspection"]["message"] is not None
 
-                unsupported = await read("Unknown", status="unsupported")
-                self.assertIn("Raw fallback", unsupported["result"])
-                self.assertEqual(unsupported["inspection"]["sections"], [])
-                absent = (await read("MissingContent", status="unsupported"))["inspection"]
-                self.assertIn("STContent", absent["message"])
-                empty = (await read("Empty"))["inspection"]
-                self.assertEqual(empty["sections"], [{"attributes": {}, "lines": []}])
-            self.assertEqual(project.read_bytes(), EXPORT)
+            unsupported = await read("Unknown", status="unsupported")
+            assert "Raw fallback" in unsupported["result"]
+            assert unsupported["inspection"]["sections"] == []
+            absent = (await read("MissingContent", status="unsupported"))["inspection"]
+            assert "STContent" in absent["message"]
+            empty = (await read("Empty"))["inspection"]
+            assert empty["sections"] == [{"attributes": {}, "lines": []}]
+        assert project.read_bytes() == EXPORT

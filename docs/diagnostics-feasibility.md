@@ -26,7 +26,7 @@ Run the deterministic [simulation](../examples/diagnostics_simulation.py) from t
 
 ```sh
 python -m examples.diagnostics_simulation
-python -m unittest discover -s tests -p test_diagnostics_simulation.py -v
+python -m pytest tests/test_diagnostics_simulation.py -v
 ```
 
 It uses the existing full L5X parser and inventory on an embedded synthetic project, then displays invented observation records side by side. No network acquisition, device access, or vendor runtime is used. The display clock and 30-second freshness threshold are deliberately fixed for demonstration, not production requirements.

@@ -1,6 +1,8 @@
 # MCP tool contract
 
-Call `tools/list` to discover the JSON Schema for each tool's arguments and successful `structuredContent`. Call `get_capabilities` to learn the contract version, the selected file, and the format requirements. [MCP tools specification](https://modelcontextprotocol.io/specification/2025-11-25/server/tools)
+With Python MCP SDK 1.30.0, the stdio client and server negotiate MCP protocol revision `2025-11-25` during `initialize`. The stdio integration test checks the returned `protocolVersion`. [Stdio integration test](../tests/test_stdio.py)
+
+Call `tools/list` to discover the JSON Schema for each tool's arguments and successful `structuredContent`. Call `get_capabilities` for the Logix tool contract's own `schema_version`, the selected file, and the format requirements. [MCP tools specification for 2025-11-25](https://modelcontextprotocol.io/specification/2025-11-25/server/tools)
 
 ## Arguments and success results
 

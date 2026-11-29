@@ -16,19 +16,26 @@ from shutil import which
 from typing import NamedTuple
 
 NATIVE_EXTENSIONS = {".acd", ".l5k"}
-RUNTIME_NAMES = ("Microsoft.NETCore.App", "Microsoft.WindowsDesktop.App", "Microsoft.AspNetCore.App")
+RUNTIME_NAMES = (
+    "Microsoft.NETCore.App",
+    "Microsoft.WindowsDesktop.App",
+    "Microsoft.AspNetCore.App",
+)
 SDK_SERVICE = "LdSdkService"
 SDK_PORT = 53204
 DOTNET_10 = re.compile(r"10\.0\.\d+")
 
 
 class Check(NamedTuple):
+    """One prerequisite or MCP probe result suitable for local diagnostic output."""
+
     status: str
     name: str
     detail: str
 
 
 def package_version(distribution: str) -> str | None:
+    """Return the installed distribution version, or None when it is unavailable."""
     try:
         return version(distribution)
     except PackageNotFoundError:
@@ -36,6 +43,7 @@ def package_version(distribution: str) -> str | None:
 
 
 def run_check(command: list[str]) -> subprocess.CompletedProcess[str] | None:
+    """Run a short diagnostic subprocess and capture its output when it completes."""
     try:
         return subprocess.run(
             command,
@@ -50,6 +58,7 @@ def run_check(command: list[str]) -> subprocess.CompletedProcess[str] | None:
 
 
 def runtime_versions(dotnet_root: Path | None) -> dict[str, set[str]]:
+    """Group installed .NET runtime versions by the runtime families needed by the SDK."""
     if dotnet_root is None:
         return {}
     process = run_check([str(dotnet_root / "dotnet.exe"), "--list-runtimes"])
@@ -68,6 +77,7 @@ def runtime_versions(dotnet_root: Path | None) -> dict[str, set[str]]:
 
 
 def dotnet_root() -> Path | None:
+    """Locate the .NET installation from the environment or the Windows launcher."""
     if override := os.environ.get("DOTNET_ROOT"):
         return Path(override)
     if program_files := os.environ.get("ProgramFiles"):
@@ -80,6 +90,7 @@ def dotnet_root() -> Path | None:
 
 
 def studio_revisions() -> list[int]:
+    """List the installed Studio 5000 major revisions found in standard locations."""
     revisions = set()
     for variable in ("ProgramFiles(x86)", "ProgramFiles", "ProgramW6432"):
         if base := os.environ.get(variable):
@@ -92,36 +103,52 @@ def studio_revisions() -> list[int]:
 
 
 def sdk_service_check() -> Check:
+    """Read the Windows SDK service state and return a diagnostic result."""
     result = run_check(["sc.exe", "query", SDK_SERVICE])
     if result is not None and result.returncode == 1060:
-        return Check("FAIL", "SDK service", f"{SDK_SERVICE} is missing. Install the Rockwell SDK service.")
+        return Check(
+            "FAIL", "SDK service", f"{SDK_SERVICE} is missing. Install the Rockwell SDK service."
+        )
     if result is not None and result.returncode == 0:
         state = re.search(r"(?im)^\s*(?:STATE|ESTADO)\s*:\s*(\d+)\b", result.stdout)
         if state:
             if state[1] == "4":
                 return Check("PASS", "SDK service", f"{SDK_SERVICE} is running.")
-            return Check("FAIL", "SDK service", f"{SDK_SERVICE} is not running. Check Windows Services.")
+            return Check(
+                "FAIL", "SDK service", f"{SDK_SERVICE} is not running. Check Windows Services."
+            )
     return Check(
         "WARN", "SDK service", f"Could not read the state of {SDK_SERVICE}. Check Windows Services."
     )
 
 
 def windows_checks(wheel: str | None, root: Path | None) -> list[Check]:
+    """Inspect the local Windows service, loopback endpoint, Studio revisions, and runtimes."""
     checks = [sdk_service_check()]
     try:
         with socket.create_connection(("127.0.0.1", SDK_PORT), timeout=2):
-            checks.append(Check("PASS", "SDK endpoint", f"TCP loopback port {SDK_PORT} is reachable."))
+            checks.append(
+                Check("PASS", "SDK endpoint", f"TCP loopback port {SDK_PORT} is reachable.")
+            )
     except OSError:
-        checks.append(Check("WARN", "SDK endpoint", f"TCP loopback port {SDK_PORT} is unreachable here."))
+        checks.append(
+            Check("WARN", "SDK endpoint", f"TCP loopback port {SDK_PORT} is unreachable here.")
+        )
 
     revisions = studio_revisions()
     if revisions:
         revisions_text = ", ".join(map(str, revisions))
-        checks.append(Check("PASS", "Studio 5000", f"Detected Logix Designer revisions {revisions_text}."))
+        checks.append(
+            Check("PASS", "Studio 5000", f"Detected Logix Designer revisions {revisions_text}.")
+        )
     else:
-        checks.append(Check(
-            "WARN", "Studio 5000", "No standard install found. Verify the project's revision is installed."
-        ))
+        checks.append(
+            Check(
+                "WARN",
+                "Studio 5000",
+                "No standard install found. Verify the project's revision is installed.",
+            )
+        )
 
     versions = runtime_versions(root).get("Microsoft.NETCore.App", set())
     location = "DOTNET_ROOT" if os.environ.get("DOTNET_ROOT") else "the detected .NET installation"
@@ -129,33 +156,48 @@ def windows_checks(wheel: str | None, root: Path | None) -> list[Check]:
     if wheel == "2.0.2":
         versions = {value for value in versions if DOTNET_10.fullmatch(value)}
     if versions:
-        checks.append(Check(
-            "PASS", ".NET runtime", f"{required_runtime} in {location} ({', '.join(sorted(versions))})."
-        ))
+        checks.append(
+            Check(
+                "PASS",
+                ".NET runtime",
+                f"{required_runtime} in {location} ({', '.join(sorted(versions))}).",
+            )
+        )
     else:
-        checks.append(Check(
-            "FAIL", ".NET runtime",
-            f"Could not find the {required_runtime}. Set DOTNET_ROOT to the install matching Python's architecture.",
-        ))
+        checks.append(
+            Check(
+                "FAIL",
+                ".NET runtime",
+                f"Could not find the {required_runtime}. Set DOTNET_ROOT to the install matching Python's architecture.",
+            )
+        )
 
     if wheel == "2.0.2" and (program_files_x86 := os.environ.get("ProgramFiles(x86)")):
         server_runtimes = runtime_versions(Path(program_files_x86) / "dotnet")
         common = set.intersection(*(server_runtimes.get(name, set()) for name in RUNTIME_NAMES))
         matching = sorted(value for value in common if DOTNET_10.fullmatch(value))
         if matching:
-            checks.append(Check(
-                "PASS", "SDK service runtimes", f"Matching x86 .NET 10 runtimes ({', '.join(matching)})."
-            ))
+            checks.append(
+                Check(
+                    "PASS",
+                    "SDK service runtimes",
+                    f"Matching x86 .NET 10 runtimes ({', '.join(matching)}).",
+                )
+            )
         else:
-            checks.append(Check(
-                "WARN", "SDK service runtimes",
-                "Could not verify matching x86 .NET 10, Desktop, and ASP.NET Core runtimes "
-                "in the standard install.",
-            ))
+            checks.append(
+                Check(
+                    "WARN",
+                    "SDK service runtimes",
+                    "Could not verify matching x86 .NET 10, Desktop, and ASP.NET Core runtimes "
+                    "in the standard install.",
+                )
+            )
     return checks
 
 
 def tool_error_hint(text: str) -> str:
+    """Translate an SDK error message into a local troubleshooting hint."""
     normalized = text.casefold()
     if any(term in normalized for term in ("timed out", "timeout", "did not finish", "deadline")):
         return (
@@ -172,6 +214,7 @@ def tool_error_hint(text: str) -> str:
 
 
 async def probe_mcp(project: Path, environment: dict[str, str] | None, name: str) -> Check:
+    """Launch the installed server over stdio and report a read result without project contents."""
     from mcp import ClientSession, StdioServerParameters
     from mcp.client.stdio import stdio_client
 
@@ -184,13 +227,16 @@ async def probe_mcp(project: Path, environment: dict[str, str] | None, name: str
         with open(os.devnull, "w", encoding="utf-8") as diagnostics:
             async with (
                 stdio_client(launch, errlog=diagnostics) as (reader, writer),
-                ClientSession(reader, writer, read_timeout_seconds=timedelta(seconds=105)) as client,
+                ClientSession(
+                    reader, writer, read_timeout_seconds=timedelta(seconds=105)
+                ) as client,
             ):
                 await client.initialize()
                 result = await client.call_tool("get_project")
     except Exception:
         return Check(
-            "FAIL", name,
+            "FAIL",
+            name,
             "MCP stdio did not complete. Check the local Python environment and launch configuration.",
         )
 
@@ -199,15 +245,21 @@ async def probe_mcp(project: Path, environment: dict[str, str] | None, name: str
         return Check("FAIL", name, tool_error_hint(message))
     revision = (result.structuredContent or {}).get("software_revision")
     if isinstance(revision, str) and re.fullmatch(r"\d+(?:\.\d+){0,3}", revision):
-        return Check("PASS", name, f"MCP opened the saved project at Logix Designer revision {revision}.")
+        return Check(
+            "PASS", name, f"MCP opened the saved project at Logix Designer revision {revision}."
+        )
     return Check("PASS", name, "MCP opened the saved project.")
 
 
 def main() -> int:
+    """Run the selected prerequisite checks and return a shell exit status."""
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--project", type=Path, help="Verify an ACD, L5K, or full L5X through MCP stdio")
     parser.add_argument(
-        "--compare-launch-env", action="store_true",
+        "--project", type=Path, help="Verify an ACD, L5K, or full L5X through MCP stdio"
+    )
+    parser.add_argument(
+        "--compare-launch-env",
+        action="store_true",
         help="Also test the MCP client's reduced environment for a native project",
     )
     args = parser.parse_args()
@@ -222,24 +274,34 @@ def main() -> int:
     checks = [Check("PASS", "Python", f"{platform.python_version()} ({sysconfig.get_platform()}).")]
     for package in ("logix-project-mcp", "mcp", "defusedxml"):
         installed = package_version(package)
-        checks.append(Check(
-            "PASS" if installed else "FAIL", package,
-            installed or "Install the MCP package and its dependencies in this Python environment.",
-        ))
+        checks.append(
+            Check(
+                "PASS" if installed else "FAIL",
+                package,
+                installed
+                or "Install the MCP package and its dependencies in this Python environment.",
+            )
+        )
 
     if native:
         if sys.platform == "win32":
             wheel = package_version("logix-designer-sdk")
-            checks.append(Check(
-                "PASS" if wheel else "FAIL", "Rockwell Python SDK",
-                wheel or "Install the Rockwell Python wheel in this environment.",
-            ))
+            checks.append(
+                Check(
+                    "PASS" if wheel else "FAIL",
+                    "Rockwell Python SDK",
+                    wheel or "Install the Rockwell Python wheel in this environment.",
+                )
+            )
             checks.extend(windows_checks(wheel, dotnet_root()))
         else:
-            checks.append(Check(
-                "FAIL", "Native projects",
-                "ACD and L5K require the Rockwell SDK on Windows. Use a full L5X export on this host.",
-            ))
+            checks.append(
+                Check(
+                    "FAIL",
+                    "Native projects",
+                    "ACD and L5K require the Rockwell SDK on Windows. Use a full L5X export on this host.",
+                )
+            )
 
     for check in checks:
         print(f"[{check.status}] {check.name} - {check.detail}", flush=True)
@@ -252,7 +314,8 @@ def main() -> int:
         failed = probe.status == "FAIL"
         if args.compare_launch_env:
             reduced = {
-                name: os.environ[name] for name in ("DOTNET_ROOT", "ProgramFiles")
+                name: os.environ[name]
+                for name in ("DOTNET_ROOT", "ProgramFiles")
                 if name in os.environ
             }
             comparison = asyncio.run(probe_mcp(project.resolve(), reduced, "MCP reduced launch"))

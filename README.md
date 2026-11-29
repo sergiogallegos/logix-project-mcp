@@ -6,7 +6,7 @@
   |                        |
 ```
 
-A local MCP server for saved Rockwell Studio 5000 Logix Designer projects. An agent can inspect controller metadata, tags, and routines, compare saved projects, and create offline exports when you enable export.
+A local Model Context Protocol (MCP) server for saved Rockwell Studio 5000 Logix Designer projects. An agent can inspect controller metadata, tags, and routines, compare saved projects, and create offline exports when you enable export. [Official introduction to MCP](https://modelcontextprotocol.io/docs/2026-07-28/getting-started/intro)
 
 Start with the [first project read](#quick-start) to check your installation. For an existing setup, see the [operator and troubleshooting guide](docs/support.md) or the [0.1.0 development notes](docs/release-notes.md).
 
@@ -47,6 +47,20 @@ For native project reads, format conversions, and component exports with the Roc
 
 See the [Rockwell SDK 2.02.00 requirements](https://compatibility.rockwellautomation.com/GeneratedReleaseNote.aspx?v1=66601) for operating system versions and vendor prerequisites.
 
+## Development
+
+Use Python 3.12+ and uv for a reproducible checkout. Run these commands from the repository root.
+
+```sh
+uv sync --locked --extra dev
+uv run --no-sync ruff format --check .
+uv run --no-sync ruff check .
+uv run --no-sync pyright
+uv run --no-sync python -m pytest
+```
+
+For plain pip development, activate a virtual environment and run `python -m pip install -e ".[dev]"`. The install instructions below cover the runtime wheel. [Development and clean-wheel checks](BUILD.md)
+
 ## Install
 
 Download the `python-wheel` artifact from a successful GitHub Actions CI run and extract it to a folder named `dist`. From PowerShell in its parent directory, install that wheel into a dedicated environment:
@@ -65,7 +79,7 @@ $sdk = Join-Path $env:PUBLIC 'Documents\Studio 5000\Logix Designer SDK\python\lo
 .\.venv\Scripts\python.exe -m pip install $sdk
 ```
 
-The wheel includes the Windows sharing helper and the `logix-project-mcp-menu` installer. Keep the environment at a stable path for the Studio menu and MCP client. For development from a checkout, use `python -m pip install -e .` in the activated environment. [Studio menu setup](docs/studio-5000-integration.md#install-send-current-project-to-agent) · [Upgrades and removal](BUILD.md#upgrade-or-remove-a-wheel-installation)
+The wheel includes the Windows sharing helper and the `logix-project-mcp-menu` installer. Keep the environment at a stable path for the Studio menu and MCP client. [Studio menu setup](docs/studio-5000-integration.md#install-send-current-project-to-agent) · [Upgrades and removal](BUILD.md#upgrade-or-remove-a-wheel-installation)
 
 ## Quick start
 

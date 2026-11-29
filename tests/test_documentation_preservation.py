@@ -1,13 +1,12 @@
 import hashlib
 import sys
-import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+import pytest
 from jsonschema import validate
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
-
 
 PROJECT = b"""<?xml version="1.0" encoding="UTF-8"?>
 <RSLogix5000Content TargetType="Controller" SoftwareRevision="38.02">
@@ -34,94 +33,173 @@ PROJECT = b"""<?xml version="1.0" encoding="UTF-8"?>
 </RSLogix5000Content>"""
 
 OPERATIONS = [
-    {"operation": "set_description", "target": {"kind": "controller_tag", "name": "Demo"}, "description": "Reviewed tag note"},
-    {"operation": "set_description", "target": {"kind": "routine", "program": "ExampleProgram", "name": "Readable"}, "description": "Reviewed routine note"},
+    {
+        "operation": "set_description",
+        "target": {"kind": "controller_tag", "name": "Demo"},
+        "description": "Reviewed tag note",
+    },
+    {
+        "operation": "set_description",
+        "target": {"kind": "routine", "program": "ExampleProgram", "name": "Readable"},
+        "description": "Reviewed routine note",
+    },
 ]
 
 
-class DocumentationPreservationTests(unittest.IsolatedAsyncioTestCase):
-    async def test_aoi_and_protected_payloads_preserved_exactly(self):
-        with TemporaryDirectory() as directory:
-            folder = Path(directory).resolve()
-            source = folder / "Source.L5X"
-            source.write_bytes(PROJECT)
-            exports = folder / "Exports"
-            exports.mkdir()
-            server = StdioServerParameters(command=sys.executable, args=[
-                "-m", "logix_project_mcp.server", "--project", str(source), "--export-dir", str(exports),
-            ])
-            async with stdio_client(server) as (reader, writer), ClientSession(reader, writer) as client:
-                await client.initialize()
-                tools = {tool.name: tool for tool in (await client.list_tools()).tools}
+@pytest.mark.anyio
+async def test_aoi_and_protected_payloads_preserved_exactly():
+    with TemporaryDirectory() as directory:
+        folder = Path(directory).resolve()
+        source = folder / "Source.L5X"
+        source.write_bytes(PROJECT)
+        exports = folder / "Exports"
+        exports.mkdir()
+        server = StdioServerParameters(
+            command=sys.executable,
+            args=[
+                "-m",
+                "logix_project_mcp.server",
+                "--project",
+                str(source),
+                "--export-dir",
+                str(exports),
+            ],
+        )
+        async with (
+            stdio_client(server) as (reader, writer),
+            ClientSession(reader, writer) as client,
+        ):
+            await client.initialize()
+            tools = {tool.name: tool for tool in (await client.list_tools()).tools}
 
-                async def call(name, arguments, error=None):
-                    result = await client.call_tool(name, arguments)
-                    if error is not None:
-                        self.assertTrue(result.isError, result)
-                        details = result.meta["logix-project-mcp/error"]
-                        validate(details, tools[name].meta["logix-project-mcp/error-schema"])
-                        self.assertEqual(details["code"], error)
-                        return
-                    self.assertFalse(result.isError, result.content)
-                    validate(result.structuredContent, tools[name].outputSchema)
-                    return result.structuredContent
+            async def call(name, arguments, error=None):
+                result = await client.call_tool(name, arguments)
+                if error is not None:
+                    assert result.isError, result
+                    details = result.meta["logix-project-mcp/error"]
+                    validate(details, tools[name].meta["logix-project-mcp/error-schema"])
+                    assert details["code"] == error
+                    return
+                assert not result.isError, result.content
+                validate(result.structuredContent, tools[name].outputSchema)
+                return result.structuredContent
 
-                args = {"operations": OPERATIONS, "expected_source_sha256": hashlib.sha256(PROJECT).hexdigest()}
-                proposal = await call("preview_change_proposal", args)
-                self.assertNotIn("FABRICATED_OPAQUE", str(proposal))
-                approval = {"proposal": proposal, "expected_approval_id": proposal["approval_id"]}
-                request = {**approval, "filename": "Reviewed.L5X"}
-                receipt = await call("create_documentation_copy", request)
-                artifact = Path(receipt["path"])
-                expected = (PROJECT.replace(b"Original tag note", b"Reviewed tag note")
-                            .replace(b'<Routine Name="Readable" Type="ST">', b'<Routine Name="Readable" Type="ST"><Description>Reviewed routine note</Description>'))
-                self.assertEqual(artifact.read_bytes(), expected)
-                verified = await call("verify_documentation_copy", {**request, "expected_artifact_sha256": receipt["artifact_sha256"]})
-                self.assertEqual(verified["vendor_verification"], "not_performed")
-                self.assertEqual(verified["artifact_sha256"], hashlib.sha256(expected).hexdigest())
-                await call("preview_change_proposal", {**args, "operations": [{
-                    "operation": "set_description", "target": {"kind": "routine", "program": "ExampleProgram", "name": "ProtectedRoutine"},
-                    "description": "Not supported",
-                }]}, "invalid_proposal")
-                await call("preview_change_proposal", {**args, "operations": [{
-                    "operation": "set_description", "target": {"kind": "add_on_instruction", "name": "Example"},
-                    "description": "Not supported",
-                }]}, "invalid_arguments")
-                self.assertEqual(source.read_bytes(), PROJECT)
-                self.assertEqual(list(exports.iterdir()), [artifact])
+            args = {
+                "operations": OPERATIONS,
+                "expected_source_sha256": hashlib.sha256(PROJECT).hexdigest(),
+            }
+            proposal = await call("preview_change_proposal", args)
+            assert "FABRICATED_OPAQUE" not in str(proposal)
+            approval = {"proposal": proposal, "expected_approval_id": proposal["approval_id"]}
+            request = {**approval, "filename": "Reviewed.L5X"}
+            receipt = await call("create_documentation_copy", request)
+            artifact = Path(receipt["path"])
+            expected = PROJECT.replace(b"Original tag note", b"Reviewed tag note").replace(
+                b'<Routine Name="Readable" Type="ST">',
+                b'<Routine Name="Readable" Type="ST"><Description>Reviewed routine note</Description>',
+            )
+            assert artifact.read_bytes() == expected
+            verified = await call(
+                "verify_documentation_copy",
+                {**request, "expected_artifact_sha256": receipt["artifact_sha256"]},
+            )
+            assert verified["vendor_verification"] == "not_performed"
+            assert verified["artifact_sha256"] == hashlib.sha256(expected).hexdigest()
+            await call(
+                "preview_change_proposal",
+                {
+                    **args,
+                    "operations": [
+                        {
+                            "operation": "set_description",
+                            "target": {
+                                "kind": "routine",
+                                "program": "ExampleProgram",
+                                "name": "ProtectedRoutine",
+                            },
+                            "description": "Not supported",
+                        }
+                    ],
+                },
+                "invalid_proposal",
+            )
+            await call(
+                "preview_change_proposal",
+                {
+                    **args,
+                    "operations": [
+                        {
+                            "operation": "set_description",
+                            "target": {"kind": "add_on_instruction", "name": "Example"},
+                            "description": "Not supported",
+                        }
+                    ],
+                },
+                "invalid_arguments",
+            )
+            assert source.read_bytes() == PROJECT
+            assert list(exports.iterdir()) == [artifact]
 
-    async def test_safety_indicators_reject_proposals_but_allow_inspection(self):
-        with TemporaryDirectory() as directory:
-            folder = Path(directory).resolve()
-            source = folder / "Source.L5X"
-            source.write_bytes(PROJECT)
-            exports = folder / "Exports"
-            exports.mkdir()
-            server = StdioServerParameters(command=sys.executable, args=[
-                "-m", "logix_project_mcp.server", "--project", str(source), "--export-dir", str(exports),
-            ])
-            async with stdio_client(server) as (reader, writer), ClientSession(reader, writer) as client:
-                await client.initialize()
-                tools = {tool.name: tool for tool in (await client.list_tools()).tools}
-                variants = (
-                    PROJECT.replace(b'</Controller>', b'<SafetySignaturesHmac Value="SYNTHETIC"/></Controller>'),
-                    PROJECT.replace(b'<Tags><Tag Name="Demo"', b'<Tags SafetySignature="SYNTHETIC"><Tag Name="Demo"', 1),
-                    PROJECT.replace(b'Name="ExampleProgram"', b'Name="ExampleProgram" Class="Safety"'),
-                    PROJECT.replace(b'Name="Synthetic"', b'Name="Synthetic" SafetyLocked="true"'),
-                    PROJECT.replace(b'Name="ProtectedExample"', b'Name="ProtectedExample" SafetySignatureID="SYNTHETIC"'),
+
+@pytest.mark.anyio
+async def test_safety_indicators_reject_proposals_but_allow_inspection():
+    with TemporaryDirectory() as directory:
+        folder = Path(directory).resolve()
+        source = folder / "Source.L5X"
+        source.write_bytes(PROJECT)
+        exports = folder / "Exports"
+        exports.mkdir()
+        server = StdioServerParameters(
+            command=sys.executable,
+            args=[
+                "-m",
+                "logix_project_mcp.server",
+                "--project",
+                str(source),
+                "--export-dir",
+                str(exports),
+            ],
+        )
+        async with (
+            stdio_client(server) as (reader, writer),
+            ClientSession(reader, writer) as client,
+        ):
+            await client.initialize()
+            tools = {tool.name: tool for tool in (await client.list_tools()).tools}
+            variants = (
+                PROJECT.replace(
+                    b"</Controller>", b'<SafetySignaturesHmac Value="SYNTHETIC"/></Controller>'
+                ),
+                PROJECT.replace(
+                    b'<Tags><Tag Name="Demo"',
+                    b'<Tags SafetySignature="SYNTHETIC"><Tag Name="Demo"',
+                    1,
+                ),
+                PROJECT.replace(b'Name="ExampleProgram"', b'Name="ExampleProgram" Class="Safety"'),
+                PROJECT.replace(b'Name="Synthetic"', b'Name="Synthetic" SafetyLocked="true"'),
+                PROJECT.replace(
+                    b'Name="ProtectedExample"',
+                    b'Name="ProtectedExample" SafetySignatureID="SYNTHETIC"',
+                ),
+            )
+            for data in variants:
+                source.write_bytes(data)
+                read = await client.call_tool("get_project")
+                assert not read.isError, read.content
+                assert read.structuredContent["source_sha256"] == (hashlib.sha256(data).hexdigest())
+                preview = await client.call_tool(
+                    "preview_change_proposal",
+                    {
+                        "operations": OPERATIONS,
+                        "expected_source_sha256": read.structuredContent["source_sha256"],
+                    },
                 )
-                for data in variants:
-                    source.write_bytes(data)
-                    read = await client.call_tool("get_project")
-                    self.assertFalse(read.isError, read.content)
-                    self.assertEqual(read.structuredContent["source_sha256"], hashlib.sha256(data).hexdigest())
-                    preview = await client.call_tool("preview_change_proposal", {
-                        "operations": OPERATIONS, "expected_source_sha256": read.structuredContent["source_sha256"],
-                    })
-                    self.assertTrue(preview.isError, preview)
-                    details = preview.meta["logix-project-mcp/error"]
-                    validate(details, tools["preview_change_proposal"].meta["logix-project-mcp/error-schema"])
-                    self.assertEqual(details["code"], "unsupported_safety_content")
-                    self.assertNotIn("SYNTHETIC", details["message"])
-                    self.assertEqual(source.read_bytes(), data)
-                    self.assertEqual(list(exports.iterdir()), [])
+                assert preview.isError, preview
+                details = preview.meta["logix-project-mcp/error"]
+                validate(
+                    details, tools["preview_change_proposal"].meta["logix-project-mcp/error-schema"]
+                )
+                assert details["code"] == "unsupported_safety_content"
+                assert "SYNTHETIC" not in details["message"]
+                assert source.read_bytes() == data
+                assert list(exports.iterdir()) == []

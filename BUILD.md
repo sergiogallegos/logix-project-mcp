@@ -1,11 +1,28 @@
 # Build and verify
 
-Create the environment described in [README.md](README.md#install) and activate it or invoke its Python executable. Install the package in editable mode while developing. CI builds one universal wheel and tests that artifact on Windows and Ubuntu with Python 3.12 and 3.13.
+## Local development
+
+From the repository root, use uv to create a Python 3.12 development environment from the committed lockfile. The development extra installs Ruff, Pyright, and pytest. The first sync needs access to the package index or a populated cache.
 
 ```sh
-python -m pip install -e .
+uv sync --locked --python 3.12 --extra dev
+uv run --no-sync ruff format --check .
+uv run --no-sync ruff check .
+uv run --no-sync pyright
+uv run --no-sync python -m pytest
+```
+
+Run `uv run --no-sync ruff format .` to apply the formatter. To run just the MCP contract tests, use `uv run --no-sync python -m pytest tests/test_stdio.py`. Tests use synthetic saved projects by default. The optional Windows SDK checks below require a matching installation and a sample.
+
+For plain pip development, create a virtual environment with `python -m venv .venv` and activate it. These commands use the same project configuration.
+
+```sh
+python -m pip install -e ".[dev]"
 python -m pip check
-python -m unittest discover -s tests -v
+python -m ruff format --check .
+python -m ruff check .
+python -m pyright
+python -m pytest -v
 ```
 
 The default test suite starts a real local MCP process and verifies tool schemas, capabilities, reads, exports, and errors with a synthetic project. It checks that an occupied export destination survives a request, including when the file appears while an export is in progress. It also exercises concurrent reads, source changes, cancellation, and timeout recovery with a stand-in SDK subprocess. To build a distributable wheel, run `python -m pip wheel --no-deps --wheel-dir dist .`.
@@ -22,7 +39,7 @@ Preservation tests use synthetic AOI definitions and opaque protected records, r
 
 For the optional SDK documentation reopen test, see [documentation verification](docs/compatibility.md#documentation-verification).
 
-For native paired outputs, set `LOGIX_PROJECT_MCP_TEST_NATIVE_OUTPUT_ACD` to a synthetic revision 38.02 ACD containing the ST routine `MainProgram.InspectText`. Run `python -m unittest discover -s tests -p test_native_review.py -v` on the SDK-enabled Windows host. The test stages both outputs and checks their fingerprints and the saved source. The portable cases exercise decline, interrupted or failed import, changed source and selection, revision and content mismatches, and competing publishers.
+For native paired outputs, set `LOGIX_PROJECT_MCP_TEST_NATIVE_OUTPUT_ACD` to a synthetic revision 38.02 ACD containing the ST routine `MainProgram.InspectText`. Run `python -m pytest tests/test_native_review.py -v` on the SDK-enabled Windows host. The test stages both outputs and checks their fingerprints and the saved source. The portable cases exercise decline, interrupted or failed import, changed source and selection, revision and content mismatches, and competing publishers.
 
 With the same native fixture, the paired-output test also checks that the vendor build passed for the published ACD fingerprint. The optional routine-edit test builds a synthetic full L5X with the reviewed assignments and requires the compiler to reject a separate copy with an incomplete ST expression. SDK-free tests cover stale hashes, manual verification, warning and error reporting, and a failed native build before publication. [Offline build procedure](docs/compatibility.md#offline-controller-build)
 
@@ -48,7 +65,7 @@ Install the native prerequisites from [README.md](README.md#requirements). Point
 
 ```powershell
 $env:LOGIX_PROJECT_MCP_TEST_PROJECT = 'C:\path\to\Sample.ACD'
-python -m unittest discover -s tests -v
+python -m pytest -v
 Remove-Item Env:LOGIX_PROJECT_MCP_TEST_PROJECT
 ```
 

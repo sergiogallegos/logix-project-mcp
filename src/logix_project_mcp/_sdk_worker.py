@@ -8,15 +8,18 @@ from pathlib import Path
 
 
 class WorkerFailure(IntEnum):
+    """Exit codes interpreted by the parent process without exposing vendor diagnostics."""
+
     SDK_IMPORT = 20
     RUNTIME_LOAD = 21
     EXPORT = 22
 
 
 async def build_project(source: Path, result: Path) -> None:
+    """Compile a scratch project and record the SDK error alongside its event log."""
     try:
-        from logix_designer_sdk import LogFileEventLogger, LogixProject
-        from logix_designer_sdk.exceptions import LogixSdkError
+        from logix_designer_sdk import LogFileEventLogger, LogixProject  # pyright: ignore[reportMissingImports]
+        from logix_designer_sdk.exceptions import LogixSdkError  # pyright: ignore[reportMissingImports]
     except ImportError:
         sys.exit(WorkerFailure.SDK_IMPORT)
     except RuntimeError:
@@ -34,21 +37,34 @@ async def build_project(source: Path, result: Path) -> None:
     result.write_text(json.dumps({"error": error}), encoding="utf-8")
 
 
-async def process_project(source: Path, destination: Path, component_xpath: str | None = None,
-                          *, import_routine: bool = False) -> None:
+async def process_project(
+    source: Path,
+    destination: Path,
+    component_xpath: str | None = None,
+    *,
+    import_routine: bool = False,
+) -> None:
+    """Open a scratch project and perform one full export, component export, or routine import."""
+    collision_options = None
     try:
-        from logix_designer_sdk import LogixProject
+        from logix_designer_sdk import LogixProject  # pyright: ignore[reportMissingImports]
+
         if import_routine:
-            from logix_designer_sdk import ImportCollisionOptions
+            from logix_designer_sdk import ImportCollisionOptions  # pyright: ignore[reportMissingImports]
+
+            collision_options = ImportCollisionOptions.OVERWRITE_ON_COLL
     except ImportError:
         sys.exit(WorkerFailure.SDK_IMPORT)
     except RuntimeError:
         sys.exit(WorkerFailure.RUNTIME_LOAD)
 
-    with (await LogixProject.open_logix_project(str(source))) as project:
+    with await LogixProject.open_logix_project(str(source)) as project:
         if import_routine:
             await project.partial_import_from_xml_file(
-                component_xpath, str(destination), ImportCollisionOptions.OVERWRITE_ON_COLL, continue_on_errors=False,
+                component_xpath,
+                str(destination),
+                collision_options,
+                continue_on_errors=False,
             )
             await project.save()
         elif component_xpath is None:
@@ -58,6 +74,7 @@ async def process_project(source: Path, destination: Path, component_xpath: str 
 
 
 def main() -> None:
+    """Dispatch the isolated SDK operation and translate failures into worker exit codes."""
     try:
         args = sys.argv[1:]
         if args[0] == "--build":
@@ -65,7 +82,11 @@ def main() -> None:
             return
         import_routine = args[0] == "--import-routine"
         source, destination, *selector = args[1:] if import_routine else args
-        asyncio.run(process_project(Path(source), Path(destination), *selector, import_routine=import_routine))
+        asyncio.run(
+            process_project(
+                Path(source), Path(destination), *selector, import_routine=import_routine
+            )
+        )
     except Exception:
         sys.exit(WorkerFailure.EXPORT)
 

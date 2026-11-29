@@ -40,7 +40,7 @@ The SDK-free `verify_documentation_copy` checks exact correspondence to the revi
 
 On the Windows 11 / SDK wheel 2.0.2 host, a separate vendor smoke check used the SDK-created synthetic revision 38.02 full L5X. The MCP generated and verified a separate copy containing a controller description. The SDK opened and re-exported a scratch copy of the artifact. Its actual CDATA content matched the reviewed description, the revision and other inventory fields matched the source, and the source and artifact retained their exact hashes. The initial naive text comparison differed by the two line breaks that the vendor emits outside CDATA; the follow-up checked the actual CDATA text and passed. This is one standard-project SDK reopen test, not a project build or evidence for every description type, revision, or protected/safety project.
 
-To repeat this optional test, use only a synthetic full L5X sample from the matching installed revision and set `LOGIX_PROJECT_MCP_TEST_DOCUMENTATION_L5X` to its path. Run `python -m unittest discover -s tests -p test_documentation_vendor.py -v` in the SDK-enabled environment. The test uses temporary copies and does not perform a build or contact a controller.
+To repeat this optional test, use only a synthetic full L5X sample from the matching installed revision and set `LOGIX_PROJECT_MCP_TEST_DOCUMENTATION_L5X` to its path. Run `python -m pytest tests/test_documentation_vendor.py -v` in the SDK-enabled environment. The test uses temporary copies and does not perform a build or contact a controller.
 
 ## Offline controller build
 

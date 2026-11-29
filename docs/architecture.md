@@ -1,6 +1,8 @@
 # Architecture
 
-The MCP client launches `logix-project-mcp` with a fixed `--project` path or a shared `--selection-file` path chosen by the user. In shared mode the local helper validates a saved project and atomically publishes its path and selection ID. The server captures that selection once per request. The optional `--compare-project` path selects a second saved project for comparison.
+The AI application hosts an MCP client. The client launches `logix-project-mcp` as a local server and calls its tools over stdio. The server reads the saved Studio 5000 project selected by the engineer. [Official MCP architecture overview](https://modelcontextprotocol.io/docs/2026-07-28/learn/architecture)
+
+The engineer selects a fixed project with `--project` or a shared selection file with `--selection-file`. In shared mode the local helper validates a saved project and atomically publishes its path and selection ID. The server captures that selection once per request. The optional `--compare-project` path selects a second saved project for comparison.
 
 ```mermaid
 flowchart LR
@@ -16,7 +18,7 @@ flowchart LR
     Copy --> Reader
 ```
 
-- `server.py` validates tool arguments and serializes reads, comparisons, and exports for the selected project. Each successful inspection response includes the source snapshot's SHA-256. The [MCP tool contract](mcp-contract.md) describes capability discovery and error metadata.
+- `schemas.py` defines the transport-level request and response types. Domain modules own the records they produce. `server.py` registers those types with the MCP SDK, validates arguments, and serializes reads, comparisons, and exports for the selected project. Each successful inspection response includes the source snapshot's SHA-256. The [MCP tool contract](mcp-contract.md) describes capability discovery and error metadata.
 - `share.py` provides the local command and Windows dialogs. `selection.py` validates and atomically publishes the selected path. In shared mode each successful project response records the selection ID captured for that request.
 - `custom_tools.py` installs, updates, and removes the sharing command in Logix Designer's existing menu configuration, with a backup on each actual change.
 - `inventory.py` extracts scoped tag and routine identities and component metadata from the verified L5X snapshot.
@@ -32,6 +34,7 @@ flowchart LR
 - Native reads use an SDK subprocess to convert a new snapshot to L5X. The parent discards the worker's output streams and maps its exit status to a diagnostic. The worker opens the SDK project without an event logger. Cancellation and the export timeout stop and reap the worker before the temporary directory is removed and the next read begins.
 - Each MCP session retains up to four validated native XML exports with a combined 128 MiB byte budget. The cache key combines the selected path and the verified source SHA-256, and entries are evicted least-recently-used. Every read still verifies the saved source and parses its selected XML into a fresh tree. The cache lives in memory for the lifetime of the server process.
 - `_sdk_worker.py` calls Rockwell's Python SDK from Windows to open the snapshot and create full or component exports. The SDK installation and activation belong to the host machine.
+- `publication.py` publishes verified files under new names. Export and local review callers handle destination collisions and clean up their staging directories.
 - `export.py` stages the copied source and SDK output in a temporary directory under the configured export directory. It checks the artifact before creating the destination atomically with an operation that rejects an existing entry, including one created while the SDK is running.
 - Inspection requires a full project export. The XML parser keeps project text and comments as data and rejects DTD declarations.
 

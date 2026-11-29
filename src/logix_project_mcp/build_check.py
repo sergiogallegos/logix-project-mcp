@@ -10,7 +10,14 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Literal, TypedDict
 
-from .project import ProjectReadError, controller_from_l5x, export_snapshot, parse_l5x, run_sdk_worker, snapshot_source
+from logix_project_mcp.project import (
+    ProjectReadError,
+    controller_from_l5x,
+    export_snapshot,
+    parse_l5x,
+    run_sdk_worker,
+    snapshot_source,
+)
 
 
 class BuildReport(TypedDict):
@@ -21,6 +28,7 @@ class BuildReport(TypedDict):
 
 
 def build_messages(log: Path) -> tuple[list[str], bool]:
+    """Read bounded SDK build diagnostics, prioritizing errors before warnings."""
     errors, warnings = [], []
     count = 0
     with log.open(encoding="utf-8-sig", errors="replace") as stream:
@@ -49,7 +57,22 @@ def build_messages(log: Path) -> tuple[list[str], bool]:
     return messages, bool(errors)
 
 
-async def check_build(artifact: Path, expected_sha256: str, *, known_revision: str | None = None) -> BuildReport:
+async def check_build(
+    artifact: Path, expected_sha256: str, *, known_revision: str | None = None
+) -> BuildReport:
+    """Check a reviewed artifact against the offline vendor compiler when available.
+
+    Args:
+        artifact: Saved full L5X or ACD to copy into a scratch directory.
+        expected_sha256: Retained digest that identifies the reviewed artifact.
+        known_revision: Software revision already verified by the native review workflow.
+
+    Returns:
+        A digest-bound report with compiler diagnostics or a manual verification status.
+
+    Raises:
+        ProjectReadError: The artifact changed, the project is invalid, or the worker failed.
+    """
     suffix = artifact.suffix.lower()
     if suffix not in (".acd", ".l5x"):
         raise ProjectReadError("invalid_project", "Select a reviewed ACD or a full project L5X.")
@@ -58,7 +81,9 @@ async def check_build(artifact: Path, expected_sha256: str, *, known_revision: s
         scratch = folder / ("Project" + suffix)
         digest = await snapshot_source(artifact, scratch)
         if digest != expected_sha256.lower():
-            raise ProjectReadError("artifact_changed", "The artifact differs from the retained SHA-256.")
+            raise ProjectReadError(
+                "artifact_changed", "The artifact differs from the retained SHA-256."
+            )
         revision = known_revision
         sdk_available = sys.platform == "win32" and find_spec("logix_designer_sdk") is not None
         if suffix == ".l5x" or (revision is None and sdk_available):
@@ -69,14 +94,24 @@ async def check_build(artifact: Path, expected_sha256: str, *, known_revision: s
             root = parse_l5x(xml)
             controller_from_l5x(root)
             revision = root.get("SoftwareRevision")
-        report: BuildReport = {"status": "manual_required", "artifact_sha256": digest,
-                               "software_revision": revision, "diagnostics": []}
+        report: BuildReport = {
+            "status": "manual_required",
+            "artifact_sha256": digest,
+            "software_revision": revision,
+            "diagnostics": [],
+        }
         if not sdk_available:
-            report["diagnostics"].append("Use Verify Controller in the matching Logix Designer or run this check with the Windows SDK.")
+            report["diagnostics"].append(
+                "Use Verify Controller in the matching Logix Designer or run this check with the Windows SDK."
+            )
         elif not revision or not re.fullmatch(r"[0-9]{1,3}(?:\.[0-9]+)?", revision):
-            raise ProjectReadError("invalid_project", "Cannot determine the Logix Designer revision for the build.")
+            raise ProjectReadError(
+                "invalid_project", "Cannot determine the Logix Designer revision for the build."
+            )
         elif int(revision.split(".")[0]) < 37:
-            report["diagnostics"].append("This revision needs Verify Controller in the matching Logix Designer.")
+            report["diagnostics"].append(
+                "This revision needs Verify Controller in the matching Logix Designer."
+            )
         else:
             result = folder / "build.json"
             await run_sdk_worker(artifact.name, "build", "--build", str(scratch), str(result))
@@ -86,11 +121,14 @@ async def check_build(artifact: Path, expected_sha256: str, *, known_revision: s
             if error is not None:
                 report["diagnostics"].insert(0, error)
         if await snapshot_source(artifact, folder / "latest") != digest:
-            raise ProjectReadError("artifact_changed", "The artifact changed during the build check.")
+            raise ProjectReadError(
+                "artifact_changed", "The artifact changed during the build check."
+            )
         return report
 
 
 def main() -> None:
+    """Check an offline build and print its digest-bound report."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("artifact", type=Path, help="Reviewed ACD or full project L5X")
     parser.add_argument("--sha256", required=True, help="Artifact SHA-256 from the review receipt")

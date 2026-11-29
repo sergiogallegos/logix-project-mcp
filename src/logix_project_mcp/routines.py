@@ -4,7 +4,7 @@ from collections.abc import Callable
 from typing import Literal, TypedDict
 from xml.etree.ElementTree import Element
 
-from .inventory import has_protection, program_qualified_name
+from logix_project_mcp.inventory import has_protection, program_qualified_name
 
 
 class LadderRung(TypedDict):
@@ -57,6 +57,7 @@ class RoutineInspection(TypedDict):
 
 
 def ladder_section(content: Element) -> LadderSection:
+    """Read numbered rungs with their saved text, comments, and rung types."""
     return {
         "attributes": dict(content.attrib),
         "rungs": [
@@ -72,13 +73,18 @@ def ladder_section(content: Element) -> LadderSection:
 
 
 def structured_text_section(content: Element) -> StructuredTextSection:
+    """Read each numbered Structured Text line with its original whitespace."""
     return {
         "attributes": dict(content.attrib),
-        "lines": [{"number": line.get("Number"), "text": line.text or ""} for line in content.findall("Line")],
+        "lines": [
+            {"number": line.get("Number"), "text": line.text or ""}
+            for line in content.findall("Line")
+        ],
     }
 
 
 def diagram_element(element: Element) -> DiagramElement:
+    """Recursively preserve a diagram element's attributes, children, and text."""
     return {
         "kind": element.tag,
         "attributes": dict(element.attrib),
@@ -88,7 +94,11 @@ def diagram_element(element: Element) -> DiagramElement:
 
 
 def diagram_section(content: Element) -> DiagramSection:
-    return {"attributes": dict(content.attrib), "elements": [diagram_element(child) for child in content]}
+    """Read a diagram section and retain its saved element hierarchy."""
+    return {
+        "attributes": dict(content.attrib),
+        "elements": [diagram_element(child) for child in content],
+    }
 
 
 SECTION_READERS: dict[str, Callable[[Element], LogicSection]] = {
@@ -100,6 +110,7 @@ SECTION_READERS: dict[str, Callable[[Element], LogicSection]] = {
 
 
 def inspect_routine(program_name: str | None, routine: Element) -> RoutineInspection:
+    """Inspect the saved language and editable sections while respecting routine protection."""
     name = routine.get("Name")
     language = routine.get("Type")
     format_code = (language or "").upper()

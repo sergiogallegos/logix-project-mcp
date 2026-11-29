@@ -9,15 +9,30 @@ from xml.etree.ElementTree import Element
 
 from pydantic import Field
 
-from .documentation import ElementSpan, description_spans
-from .edit_review import EditReceipt, publish_reviewed, run_review_cli
-from .inventory import has_protection
-from .project import ProjectReadError, ProjectSnapshot, controller_from_l5x, parse_l5x_bytes
-from .proposals import Digest, Name, ProposalSource, StrictRecord, canonical_json, check_documentation_boundary, identity, unique_named
-from .selection import ProjectSelection
+from logix_project_mcp.documentation import ElementSpan, description_spans
+from logix_project_mcp.edit_review import EditReceipt, publish_reviewed, run_review_cli
+from logix_project_mcp.inventory import has_protection
+from logix_project_mcp.project import (
+    ProjectReadError,
+    ProjectSnapshot,
+    controller_from_l5x,
+    parse_l5x_bytes,
+)
+from logix_project_mcp.proposals import (
+    Digest,
+    Name,
+    ProposalSource,
+    StrictRecord,
+    canonical_json,
+    check_documentation_boundary,
+    identity,
+    unique_named,
+)
+from logix_project_mcp.selection import ProjectSelection
 
-
-Identifier = Annotated[str, Field(max_length=40, pattern=r"^([A-Za-z][A-Za-z0-9]*|_[A-Za-z0-9]+)(_[A-Za-z0-9]+)*$")]
+Identifier = Annotated[
+    str, Field(max_length=40, pattern=r"^([A-Za-z][A-Za-z0-9]*|_[A-Za-z0-9]+)(_[A-Za-z0-9]+)*$")
+]
 Dint = Annotated[int, Field(ge=-2147483648, le=2147483647)]
 
 
@@ -49,13 +64,16 @@ class TagState(StrictRecord):
     description: str | None
 
 
-class TagPreview(StrictRecord):
+class TagPayload(StrictRecord):
     schema_version: Literal[1]
     source: ProposalSource
     change: TagChange
     data_type: Literal["DINT"]
     before: TagState | None
     after: TagState | None
+
+
+class TagPreview(TagPayload):
     approval_id: Digest
 
 
@@ -63,10 +81,12 @@ TagReceipt = EditReceipt[TagPreview]
 
 
 def unsupported(message: str) -> ProjectReadError:
+    """Create the client-facing error for an unsupported offline edit."""
     return ProjectReadError("invalid_proposal", message)
 
 
 def tag_container(controller: Element, change: TagChange) -> Element:
+    """Resolve the single exported Tags collection in the change's declared scope."""
     scope = controller
     if "program" in change:
         scope = unique_named(controller.findall("Programs/Program"), change["program"], "Program")
@@ -77,13 +97,18 @@ def tag_container(controller: Element, change: TagChange) -> Element:
 
 
 def read_state(tag: Element) -> TagState:
+    """Verify a private scalar DINT declaration and reconcile all saved value representations."""
     required = {"TagType": "Base", "DataType": "DINT", "Radix": "Decimal", "ExternalAccess": "None"}
     optional = {"Constant": "false", "OpcUaAccess": "None", "Usage": "Local"}
-    if (any(tag.get(k) != v for k, v in required.items())
-            or any(tag.get(k, v) != v for k, v in optional.items())
-            or tag.attrib.keys() - (required.keys() | optional.keys() | {"Name"})
-            or any(child.tag not in {"Data", "Description"} for child in tag)):
-        raise unsupported("Choose a private, nonconstant, scalar decimal DINT base tag with local usage.")
+    if (
+        any(tag.get(k) != v for k, v in required.items())
+        or any(tag.get(k, v) != v for k, v in optional.items())
+        or tag.attrib.keys() - (required.keys() | optional.keys() | {"Name"})
+        or any(child.tag not in {"Data", "Description"} for child in tag)
+    ):
+        raise unsupported(
+            "Choose a private, nonconstant, scalar decimal DINT base tag with local usage."
+        )
     descriptions = tag.findall("Description")
     if len(descriptions) > 1 or any(len(node) or node.attrib for node in descriptions):
         raise unsupported("The tag has unsupported documentation.")
@@ -96,8 +121,13 @@ def read_state(tag: Element) -> TagState:
             raw = (data.text or "").strip()
         elif fmt == "Decorated" and len(data) == 1:
             value = data[0]
-            if (value.tag != "DataValue" or len(value) or set(value.attrib) != {"DataType", "Radix", "Value"}
-                    or value.get("Radix") != "Decimal" or value.get("DataType") != "DINT"):
+            if (
+                value.tag != "DataValue"
+                or len(value)
+                or set(value.attrib) != {"DataType", "Radix", "Value"}
+                or value.get("Radix") != "Decimal"
+                or value.get("DataType") != "DINT"
+            ):
                 raise unsupported("The tag has unsupported decorated data.")
             raw = value.attrib["Value"]
         else:
@@ -107,36 +137,53 @@ def read_state(tag: Element) -> TagState:
         values[fmt] = int(raw)
     if len(set(values.values())) != 1:
         raise unsupported("The tag's saved representations are absent or disagree.")
-    return {"name": tag.attrib["Name"], "value": next(iter(values.values())), "description": tag.findtext("Description")}
+    return {
+        "name": tag.attrib["Name"],
+        "value": next(iter(values.values())),
+        "description": tag.findtext("Description"),
+    }
 
 
-def require_unused(root: Element, name: str, declaration: Element | None, *, operand: Element | None = None) -> None:
+def require_unused(
+    root: Element, name: str, declaration: Element | None, *, operand: Element | None = None
+) -> None:
     # Scan unknown XML fields too. An unresolved use could bind to a new declaration.
+    """Reject possible references outside the explicitly allowed declaration and operand."""
     token = re.compile(rf"(?<!\w){re.escape(name)}(?!\w)", re.ASCII | re.IGNORECASE)
     for node in root.iter():
         for key, value in node.attrib.items():
             if node is declaration and key == "Name":
                 continue
             if token.search(value):
-                raise unsupported(f"{name!r} has a possible reference or name collision in the saved export.")
-        if (node is not operand and node.tag != "Description" and token.search(node.text or "")) or token.search(node.tail or ""):
+                raise unsupported(
+                    f"{name!r} has a possible reference or name collision in the saved export."
+                )
+        if (
+            node is not operand and node.tag != "Description" and token.search(node.text or "")
+        ) or token.search(node.tail or ""):
             raise unsupported(f"{name!r} occurs in saved project content.")
 
 
 def check_edit_source(selection: ProjectSelection, root: Element) -> None:
+    """Require a full L5X selection with inspectable content before checking edit references."""
     if selection.path.suffix.lower() != ".l5x":
         raise unsupported("Select a full UTF-8 L5X export for this edit.")
     check_documentation_boundary(root)
-    if has_protection(root) or any(n.get("IsEncrypted", "").lower() in ("true", "1") for n in root.iter()):
+    if has_protection(root) or any(
+        n.get("IsEncrypted", "").lower() in ("true", "1") for n in root.iter()
+    ):
         raise unsupported("Opaque project content prevents checking references.")
 
 
-def preview_tag(selection: ProjectSelection, snapshot: ProjectSnapshot, change: TagChange) -> TagPreview:
+def preview_tag(
+    selection: ProjectSelection, snapshot: ProjectSnapshot, change: TagChange
+) -> TagPreview:
+    """Bind the permitted tag change and its before and after values to the verified source."""
     check_edit_source(selection, snapshot.root)
     container = tag_container(snapshot.controller, change)
     name = change["name"]
-    op = change["operation"]
-    if op == "create":
+    after: TagState | None
+    if change["operation"] == "create":
         require_unused(snapshot.root, name, None)
         before = None
         after = {"name": name, "value": change["value"], "description": None}
@@ -145,48 +192,73 @@ def preview_tag(selection: ProjectSelection, snapshot: ProjectSnapshot, change: 
         before = read_state(tag)
         require_unused(snapshot.root, name, tag)
         after = None
-        if op == "rename":
+        if change["operation"] == "rename":
             require_unused(snapshot.root, change["new_name"], tag)
             after = {**before, "name": change["new_name"]}
-        elif op == "set_value":
+        elif change["operation"] == "set_value":
             after = {**before, "value": change["value"]}
     if before == after:
         raise unsupported("The requested change matches the saved tag.")
-    payload = {"schema_version": 1, "source": identity(selection, snapshot), "change": change,
-               "data_type": "DINT", "before": before, "after": after}
+    payload: TagPayload = {
+        "schema_version": 1,
+        "source": identity(selection, snapshot),
+        "change": change,
+        "data_type": "DINT",
+        "before": before,
+        "after": after,
+    }
     return {**payload, "approval_id": sha256(canonical_json(payload)).hexdigest()}
 
 
 def data_xml(fmt: str, value: int) -> bytes:
+    """Encode a scalar decimal DINT in the selected L5X data representation."""
     if fmt == "L5K":
         return f'<Data Format="L5K"><![CDATA[{value}]]></Data>'.encode("ascii")
-    return f'<Data Format="Decorated"><DataValue DataType="DINT" Radix="Decimal" Value="{value}"/></Data>'.encode("ascii")
+    return f'<Data Format="Decorated"><DataValue DataType="DINT" Radix="Decimal" Value="{value}"/></Data>'.encode(
+        "ascii"
+    )
 
 
-def attribute_edit(data: bytes, span: ElementSpan, attribute: bytes, replacement: bytes) -> tuple[int, int, bytes]:
+def attribute_edit(
+    data: bytes, span: ElementSpan, attribute: bytes, replacement: bytes
+) -> tuple[int, int, bytes]:
     # All accepted attributes of these opening elements have constrained scalar values.
-    match = re.search(rb"\s" + attribute + rb"""\s*=\s*(["'])(.*?)\1""", data[span.start:span.opening_end], re.S)
+    """Locate the original attribute value and return its byte-range replacement."""
+    match = re.search(
+        rb"\s" + attribute + rb"""\s*=\s*(["'])(.*?)\1""", data[span.start : span.opening_end], re.S
+    )
     if match is None:
         raise unsupported("Could not locate the reviewed attribute in the opening element.")
     return span.start + match.start(2), span.start + match.end(2), replacement
 
 
-def build_copy(data: bytes, selection: ProjectSelection, reviewed: TagPreview, approval_id: str) -> bytes:
+def build_copy(
+    data: bytes, selection: ProjectSelection, reviewed: TagPreview, approval_id: str
+) -> bytes:
+    """Rebuild the reviewed tag edit and verify the new declaration against its preview."""
     root = parse_l5x_bytes(data)
     controller = controller_from_l5x(root)
     snapshot = ProjectSnapshot(root, controller, sha256(data).hexdigest())
     change = reviewed["change"]
     if identity(selection, snapshot) != reviewed["source"]:
-        raise unsupported("The saved source or selection has changed. Preview the current selection again.")
-    if preview_tag(selection, snapshot, change) != reviewed or approval_id != reviewed["approval_id"]:
+        raise unsupported(
+            "The saved source or selection has changed. Preview the current selection again."
+        )
+    if (
+        preview_tag(selection, snapshot, change) != reviewed
+        or approval_id != reviewed["approval_id"]
+    ):
         raise unsupported("The proposal differs from the retained preview.")
     spans = description_spans(data, root)
     container = tag_container(controller, change)
-    op = change["operation"]
-    if op == "create":
-        new_tag = (f'<Tag Name="{change["name"]}" TagType="Base" DataType="DINT" Radix="Decimal" '
-                   'Constant="false" ExternalAccess="None">').encode("ascii")
-        new_tag += data_xml("L5K", change["value"]) + data_xml("Decorated", change["value"]) + b"</Tag>"
+    if change["operation"] == "create":
+        new_tag = (
+            f'<Tag Name="{change["name"]}" TagType="Base" DataType="DINT" Radix="Decimal" '
+            'Constant="false" ExternalAccess="None">'
+        ).encode("ascii")
+        new_tag += (
+            data_xml("L5K", change["value"]) + data_xml("Decorated", change["value"]) + b"</Tag>"
+        )
         span = spans[container]
         if span.empty:
             edits = [(span.opening_end - 2, span.opening_end, b">" + new_tag + b"</Tags>")]
@@ -195,9 +267,9 @@ def build_copy(data: bytes, selection: ProjectSelection, reviewed: TagPreview, a
     else:
         tag = unique_named(container.findall("Tag"), change["name"], "Tag")
         span = spans[tag]
-        if op == "remove":
+        if change["operation"] == "remove":
             edits = [(span.start, span.end, b"")]
-        elif op == "rename":
+        elif change["operation"] == "rename":
             edits = [attribute_edit(data, span, b"Name", change["new_name"].encode("ascii"))]
         else:
             edits = []
@@ -207,8 +279,10 @@ def build_copy(data: bytes, selection: ProjectSelection, reviewed: TagPreview, a
                     edits.append(attribute_edit(data, spans[node[0]], b"Value", value))
                 else:
                     start = spans[node].opening_end
-                    inner = data[start:spans[node].end]
-                    match = re.fullmatch(rb"\s*(?:<!\[CDATA\[\s*)?(-?[0-9]+)(?:\s*\]\]>)?\s*</Data\s*>", inner)
+                    inner = data[start : spans[node].end]
+                    match = re.fullmatch(
+                        rb"\s*(?:<!\[CDATA\[\s*)?(-?[0-9]+)(?:\s*\]\]>)?\s*</Data\s*>", inner
+                    )
                     if match is None:
                         raise unsupported("The L5K value has unsupported markup.")
                     edits.append((start + match.start(1), start + match.end(1), value))
@@ -216,20 +290,35 @@ def build_copy(data: bytes, selection: ProjectSelection, reviewed: TagPreview, a
         data = data[:start] + replacement + data[end:]
     saved = tag_container(controller_from_l5x(parse_l5x_bytes(data)), change)
     expected = reviewed["after"]
-    if (op in ("rename", "remove") and (expected is None or expected["name"].casefold() != change["name"].casefold())
-            and any(n.get("Name", "").casefold() == change["name"].casefold() for n in saved.findall("Tag"))):
+    if (
+        change["operation"] in ("rename", "remove")
+        and (expected is None or expected["name"].casefold() != change["name"].casefold())
+        and any(
+            n.get("Name", "").casefold() == change["name"].casefold() for n in saved.findall("Tag")
+        )
+    ):
         raise unsupported("The old declaration is still present in the staged export.")
-    if expected is not None and read_state(unique_named(saved.findall("Tag"), expected["name"], "Tag")) != expected:
+    if (
+        expected is not None
+        and read_state(unique_named(saved.findall("Tag"), expected["name"], "Tag")) != expected
+    ):
         raise unsupported("The staged declaration differs from the preview.")
     return data
 
 
-async def review_copy(current: Callable[[], ProjectSelection], proposal: TagPreview, approval_id: str,
-                      output: Path, confirm: Callable[[TagReceipt], bool]) -> TagReceipt | None:
+async def review_copy(
+    current: Callable[[], ProjectSelection],
+    proposal: TagPreview,
+    approval_id: str,
+    output: Path,
+    confirm: Callable[[TagReceipt], bool],
+) -> TagReceipt | None:
+    """Publish a new tag-edited copy after local confirmation and a final source check."""
     return await publish_reviewed(current, proposal, approval_id, output, confirm, build_copy)
 
 
-def main():
+def main() -> None:
+    """Run the local review command for a saved tag-edit proposal."""
     run_review_cli(__doc__, TagPreview, build_copy)
 
 

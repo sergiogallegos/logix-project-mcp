@@ -4,9 +4,8 @@ import json
 from datetime import datetime, timedelta, timezone
 from hashlib import sha256
 
-from logix_project_mcp.inventory import project_inventory
+from logix_project_mcp.inventory import TagInventory, project_inventory
 from logix_project_mcp.project import controller_from_l5x, parse_l5x_bytes
-
 
 SAVED_PROJECT = b"""<RSLogix5000Content TargetType="Controller" SoftwareRevision="38.02">
   <Controller Name="SyntheticDemo">
@@ -23,7 +22,7 @@ SAVED_PROJECT = b"""<RSLogix5000Content TargetType="Controller" SoftwareRevision
 </RSLogix5000Content>"""
 
 
-def simulate() -> dict:
+def simulate() -> dict[str, object]:
     """Return a fixed illustration; never acquire data or connect to a controller."""
     root = parse_l5x_bytes(SAVED_PROJECT)
     controller = controller_from_l5x(root)
@@ -33,27 +32,31 @@ def simulate() -> dict:
     freshness = timedelta(seconds=30)
     observations = {
         (None, "DemoCounter"): {
-            "value": 42, "observed_at": display_time - timedelta(seconds=5),
+            "value": 42,
+            "observed_at": display_time - timedelta(seconds=5),
             "related_saved_sha256": fingerprint,
         },
         ("Example", "DemoCounter"): {
-            "value": 17, "observed_at": display_time - timedelta(minutes=5),
+            "value": 17,
+            "observed_at": display_time - timedelta(minutes=5),
             "related_saved_sha256": fingerprint,
         },
         (None, "Unavailable"): {
-            "error": "Synthetic read unavailable", "observed_at": display_time,
+            "error": "Synthetic read unavailable",
+            "observed_at": display_time,
             "related_saved_sha256": fingerprint,
         },
         (None, "DifferentSnapshot"): {
-            "value": 99, "observed_at": display_time,
+            "value": 99,
+            "observed_at": display_time,
             "related_saved_sha256": "0" * 64,
         },
     }
-    tags = [(None, tag) for tag in inventory["controller_tags"]]
+    tags: list[tuple[str | None, TagInventory]] = [
+        (None, tag) for tag in inventory["controller_tags"]
+    ]
     tags.extend(
-        (program["name"], tag)
-        for program in inventory["programs"]
-        for tag in program["tags"]
+        (program["name"], tag) for program in inventory["programs"] for tag in program["tags"]
     )
     rows = []
     for program, tag in tags:

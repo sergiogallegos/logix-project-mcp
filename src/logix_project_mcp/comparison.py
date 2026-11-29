@@ -5,17 +5,37 @@ from difflib import unified_diff
 from typing import Literal, NamedTuple, TypedDict
 from xml.etree.ElementTree import Element, indent, tostring
 
-from .inventory import PROTECTION_ELEMENTS, component_entries, has_protection, program_qualified_name
-from .project import ProjectReadError
-from .routines import inspect_routine
+from logix_project_mcp.inventory import (
+    PROTECTION_ELEMENTS,
+    component_entries,
+    has_protection,
+    program_qualified_name,
+)
+from logix_project_mcp.project import ProjectReadError
+from logix_project_mcp.routines import inspect_routine
 
-ComponentKind = Literal["controller", "task", "module", "data_type", "add_on_instruction", "program", "tag", "routine"]
+ComponentKind = Literal[
+    "controller", "task", "module", "data_type", "add_on_instruction", "program", "tag", "routine"
+]
 
 _VOLATILE_ATTRIBUTES = {
-    "ProjectCreationDate", "LastModifiedDate", "LastModifiedBy", "CreatedDate", "CreatedBy", "EditedDate", "EditedBy",
+    "ProjectCreationDate",
+    "LastModifiedDate",
+    "LastModifiedBy",
+    "CreatedDate",
+    "CreatedBy",
+    "EditedDate",
+    "EditedBy",
 }
 _EXPORT_CONTEXTS = {"Target", "Context", "Reference"}
-_CONTROLLER_COLLECTIONS = {"Tasks", "Modules", "DataTypes", "AddOnInstructionDefinitions", "Programs", "Tags"}
+_CONTROLLER_COLLECTIONS = {
+    "Tasks",
+    "Modules",
+    "DataTypes",
+    "AddOnInstructionDefinitions",
+    "Programs",
+    "Tags",
+}
 _PROGRAM_COLLECTIONS = {"Tags", "Routines"}
 _SOURCE_TEXT = {"Line", "Text", "Comment", "Description", "Data", "ForceData"}
 _PROTECTED_METADATA = {"Name", "Type", "EncodedType", "Revision", "RevisionExtension", "Vendor"}
@@ -42,17 +62,23 @@ class ComparisonReport(TypedDict):
 
 
 class Component(NamedTuple):
+    """A named XML component together with the program scope in which it was found."""
+
     kind: ComponentKind
     program: str | None
     element: Element
 
     def key(self) -> tuple[ComponentKind, str, str]:
+        """Build a case-insensitive comparison key from kind, program, and component name."""
         name = "" if self.kind == "controller" else self.element.get("Name", "").casefold()
         return self.kind, (self.program or "").casefold(), name
 
     def identity(self) -> ComponentIdentity:
+        """Describe the component using the original spelling and qualified scope."""
         name = self.element.get("Name")
-        qualified = program_qualified_name(self.program, name) if self.kind in {"tag", "routine"} else None
+        qualified = (
+            program_qualified_name(self.program, name) if self.kind in {"tag", "routine"} else None
+        )
         return {
             "kind": self.kind,
             "scope": "controller" if self.program is None else "program",
@@ -62,19 +88,22 @@ class Component(NamedTuple):
         }
 
     def protected(self) -> bool:
+        """Return whether comparison must restrict this component to visible metadata."""
         return self.kind in {"routine", "add_on_instruction"} and has_protection(self.element)
 
 
 def components(controller: Element, scope: str, program: str | None) -> Iterator[Component]:
+    """Yield comparable components in the requested controller or program scope."""
     if scope != "program":
         yield Component("controller", None, controller)
-        for kind, collection, tag in (
+        collections: tuple[tuple[ComponentKind, str, str], ...] = (
             ("task", "Tasks", "Task"),
             ("module", "Modules", "Module"),
             ("data_type", "DataTypes", "DataType"),
             ("add_on_instruction", "AddOnInstructionDefinitions", "AddOnInstructionDefinition"),
             ("tag", "Tags", "Tag"),
-        ):
+        )
+        for kind, collection, tag in collections:
             for item in component_entries(controller, collection, tag):
                 if kind == "data_type" and item.get("Class", "User").casefold() != "user":
                     continue
@@ -92,9 +121,12 @@ def components(controller: Element, scope: str, program: str | None) -> Iterator
 
 
 def normalized_xml(element: Element, excluded: set[str], protected: bool = False) -> Element:
+    """Build a comparison tree excluding volatile metadata and opaque records."""
     attributes = {
-        name: value for name, value in sorted(element.attrib.items())
-        if name not in _VOLATILE_ATTRIBUTES and (not protected or name in _PROTECTED_METADATA)
+        name: value
+        for name, value in sorted(element.attrib.items())
+        if name not in _VOLATILE_ATTRIBUTES
+        and (not protected or name in _PROTECTED_METADATA)
         and (name != "Use" or value not in _EXPORT_CONTEXTS)
     }
     result = Element(element.tag, attributes)
@@ -116,15 +148,19 @@ def normalized_xml(element: Element, excluded: set[str], protected: bool = False
 
 
 def xml_lines(component: Component | None, protected: bool) -> list[str]:
+    """Render a normalized component as indented XML lines for the unified diff."""
     if component is None:
         return []
-    excluded = {"controller": _CONTROLLER_COLLECTIONS, "program": _PROGRAM_COLLECTIONS}.get(component.kind, set())
+    excluded = {"controller": _CONTROLLER_COLLECTIONS, "program": _PROGRAM_COLLECTIONS}.get(
+        component.kind, set()
+    )
     xml = normalized_xml(component.element, excluded, protected)
     indent(xml)
     return tostring(xml, encoding="unicode").split("\n")
 
 
 def readable_source(component: Component | None) -> list[str]:
+    """Extract readable Ladder and Structured Text source for a component diff."""
     if component is None or component.kind != "routine":
         return []
     inspection = inspect_routine(component.program, component.element)
@@ -136,38 +172,68 @@ def readable_source(component: Component | None) -> list[str]:
             for rung in section["rungs"]:
                 label = f"Rung {rung['number'] or '?'}"
                 if rung["comment"] is not None:
-                    result.extend(f"{label} comment  {line}" for line in rung["comment"].split("\n"))
+                    result.extend(
+                        f"{label} comment  {line}" for line in rung["comment"].split("\n")
+                    )
                 result.extend(f"{label}  {line}" for line in (rung["text"] or "").split("\n"))
         elif "lines" in section:
             edition = section["attributes"].get("OnlineEditType")
             result.append(f"ST {edition}" if edition else "ST")
             for line in section["lines"]:
-                result.extend(f"Line {line['number'] or '?'}  {text}" for text in line["text"].split("\n"))
+                result.extend(
+                    f"Line {line['number'] or '?'}  {text}" for text in line["text"].split("\n")
+                )
     return result
 
 
 def diff(before: list[str], after: list[str]) -> str:
+    """Format a unified diff using stable before and after labels."""
     return "\n".join(unified_diff(before, after, fromfile="before", tofile="after", lineterm=""))
 
 
-def index_components(controller: Element, scope: str, program: str | None) -> dict[tuple[ComponentKind, str, str], Component]:
+def index_components(
+    controller: Element, scope: str, program: str | None
+) -> dict[tuple[ComponentKind, str, str], Component]:
+    """Index components by scoped key and reject duplicates in either saved project."""
     indexed = {}
     for item in components(controller, scope, program):
         key = item.key()
         if key in indexed:
             identity = item.identity()
-            raise ProjectReadError("invalid_project", f"Duplicate {item.kind} {identity['qualified_name']!r} in a saved project.")
+            raise ProjectReadError(
+                "invalid_project",
+                f"Duplicate {item.kind} {identity['qualified_name']!r} in a saved project.",
+            )
         indexed[key] = item
     return indexed
 
 
 def compare(
-    before: Element, after: Element, scope: str = "all", program: str | None = None,
+    before: Element,
+    after: Element,
+    scope: str = "all",
+    program: str | None = None,
 ) -> ComparisonReport:
+    """Compare two verified controller trees by component identity.
+
+    Args:
+        before: Baseline controller element.
+        after: Candidate controller element.
+        scope: All components, controller-level components, or a single program.
+        program: Name of the program for a program-scoped comparison.
+
+    Returns:
+        Ordered component changes and the identities of protected components encountered.
+
+    Raises:
+        ProjectReadError: A scoped key is ambiguous or the requested program is absent.
+    """
     baseline = index_components(before, scope, program)
     candidate = index_components(after, scope, program)
     if scope == "program" and not (baseline or candidate):
-        raise ProjectReadError("not_found", f"Program {program!r} was not found in either saved project.")
+        raise ProjectReadError(
+            "not_found", f"Program {program!r} was not found in either saved project."
+        )
 
     changes: list[ComponentChange] = []
     protected_components: list[ComponentIdentity] = []
@@ -187,11 +253,17 @@ def compare(
             continue
         xml_diff = diff(before_lines, after_lines)
         if not xml_diff:
-            xml_diff = diff([f"Source protected {left_protected}"], [f"Source protected {right_protected}"])
-        changes.append({
-            "component": identity,
-            "change": "added" if left is None else "removed" if right is None else "modified",
-            "xml_diff": xml_diff,
-            "source_diff": None if protected else diff(readable_source(left), readable_source(right)) or None,
-        })
+            xml_diff = diff(
+                [f"Source protected {left_protected}"], [f"Source protected {right_protected}"]
+            )
+        changes.append(
+            {
+                "component": identity,
+                "change": "added" if left is None else "removed" if right is None else "modified",
+                "xml_diff": xml_diff,
+                "source_diff": None
+                if protected
+                else diff(readable_source(left), readable_source(right)) or None,
+            }
+        )
     return {"changes": changes, "protected_components": protected_components}

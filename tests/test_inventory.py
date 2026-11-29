@@ -1,10 +1,10 @@
 import hashlib
 import json
 import sys
-import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+import pytest
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
@@ -59,94 +59,137 @@ EXPORT = b"""<RSLogix5000Content SoftwareRevision="38.02" TargetType="Controller
 </RSLogix5000Content>"""
 
 
-class InventoryTests(unittest.IsolatedAsyncioTestCase):
-    async def test_inventory_over_stdio(self):
-        with TemporaryDirectory() as directory:
-            path = Path(directory) / "Sample.L5X"
-            path.write_bytes(EXPORT)
-            server = StdioServerParameters(
-                command=sys.executable,
-                args=["-m", "logix_project_mcp.server", "--project", str(path)],
+@pytest.mark.anyio
+async def test_inventory_over_stdio():
+    with TemporaryDirectory() as directory:
+        path = Path(directory) / "Sample.L5X"
+        path.write_bytes(EXPORT)
+        server = StdioServerParameters(
+            command=sys.executable,
+            args=["-m", "logix_project_mcp.server", "--project", str(path)],
+        )
+        async with (
+            stdio_client(server) as (reader, writer),
+            ClientSession(reader, writer) as client,
+        ):
+            await client.initialize()
+            tools = {tool.name: tool for tool in (await client.list_tools()).tools}
+            tool = tools["get_inventory"]
+            assert tool.inputSchema["properties"] == {}
+            assert "programs" in tool.outputSchema["required"]
+            invalid = await client.call_tool("get_inventory", {"program": "Main"})
+            assert invalid.isError
+            assert invalid.meta["logix-project-mcp/error"]["code"] == "invalid_arguments"
+
+            response = await client.call_tool("get_inventory")
+            assert not response.isError, response.content
+            inventory = response.structuredContent
+            assert json.loads(response.content[0].text) == inventory
+            assert inventory["file"] == "Sample.L5X"
+            assert inventory["format"] == "l5x"
+            assert inventory["software_revision"] == "38.02"
+            assert inventory["source_sha256"] == hashlib.sha256(EXPORT).hexdigest()
+            assert inventory["controller"] == (
+                {
+                    "name": "Sample",
+                    "description": "Inventory sample",
+                    "processor_type": "1756-L85E",
+                    "major_revision": "38",
+                    "minor_revision": "11",
+                }
             )
-            async with stdio_client(server) as (reader, writer), ClientSession(reader, writer) as client:
-                await client.initialize()
-                tools = {tool.name: tool for tool in (await client.list_tools()).tools}
-                tool = tools["get_inventory"]
-                self.assertEqual(tool.inputSchema["properties"], {})
-                self.assertIn("programs", tool.outputSchema["required"])
-                invalid = await client.call_tool("get_inventory", {"program": "Main"})
-                self.assertTrue(invalid.isError)
-                self.assertEqual(invalid.meta["logix-project-mcp/error"]["code"], "invalid_arguments")
+            periodic, event = inventory["tasks"]
+            assert periodic["scheduled_programs"] == ["Diagnostics", "Main"]
+            assert (periodic["rate"], periodic["priority"], periodic["watchdog"]) == (
+                "2.500",
+                "4",
+                "100",
+            )
+            assert periodic["inhibited"] is False
+            assert periodic["event"] is None
+            assert event["event"] == (
+                {"trigger": "Consumed Tag", "tag": "Shared", "timeout_enabled": True}
+            )
+            assert event["scheduled_programs"] == []
+            assert event["rate"] is None
 
-                response = await client.call_tool("get_inventory")
-                self.assertFalse(response.isError, response.content)
-                inventory = response.structuredContent
-                self.assertEqual(json.loads(response.content[0].text), inventory)
-                self.assertEqual(inventory["file"], "Sample.L5X")
-                self.assertEqual(inventory["format"], "l5x")
-                self.assertEqual(inventory["software_revision"], "38.02")
-                self.assertEqual(inventory["source_sha256"], hashlib.sha256(EXPORT).hexdigest())
-                self.assertEqual(inventory["controller"], {
-                    "name": "Sample", "description": "Inventory sample", "processor_type": "1756-L85E",
-                    "major_revision": "38", "minor_revision": "11",
-                })
-                periodic, event = inventory["tasks"]
-                self.assertEqual(periodic["scheduled_programs"], ["Diagnostics", "Main"])
-                self.assertEqual((periodic["rate"], periodic["priority"], periodic["watchdog"]), ("2.500", "4", "100"))
-                self.assertIs(periodic["inhibited"], False)
-                self.assertIsNone(periodic["event"])
-                self.assertEqual(event["event"], {"trigger": "Consumed Tag", "tag": "Shared", "timeout_enabled": True})
-                self.assertEqual(event["scheduled_programs"], [])
-                self.assertIsNone(event["rate"])
+            main, diagnostics, child = inventory["programs"]
+            tag = inventory["controller_tags"][0]
+            assert (tag["scope"], tag["qualified_name"], tag["data_type"]) == (
+                "controller",
+                "Shared",
+                "Part",
+            )
+            assert main["tags"][0]["scope"] == "program"
+            assert main["tags"][0]["qualified_name"] == "Program:Main.Shared"
+            assert main["tags"][0]["alias_for"] == "Local:1:I.Data.0"
+            assert diagnostics["tags"][0]["qualified_name"] == "Program:Diagnostics.Shared"
+            assert main["child_programs"] == ["Child"]
+            assert child["tags"] == []
+            assert child["routines"] == []
+            assert child["main_routine"] is None
+            assert main["main_routine"] == "Run"
+            assert diagnostics["routines"][0]["qualified_name"] == "Program:Diagnostics.Run"
+            assert [(item["qualified_name"], item["protected"]) for item in main["routines"]] == (
+                [
+                    ("Program:Main.Run", False),
+                    ("Program:Main.VendorLogic", True),
+                    ("Program:Main.Locked", True),
+                ]
+            )
 
-                main, diagnostics, child = inventory["programs"]
-                tag = inventory["controller_tags"][0]
-                self.assertEqual((tag["scope"], tag["qualified_name"], tag["data_type"]), ("controller", "Shared", "Part"))
-                self.assertEqual(main["tags"][0]["scope"], "program")
-                self.assertEqual(main["tags"][0]["qualified_name"], "Program:Main.Shared")
-                self.assertEqual(main["tags"][0]["alias_for"], "Local:1:I.Data.0")
-                self.assertEqual(diagnostics["tags"][0]["qualified_name"], "Program:Diagnostics.Shared")
-                self.assertEqual(main["child_programs"], ["Child"])
-                self.assertEqual(child["tags"], [])
-                self.assertEqual(child["routines"], [])
-                self.assertIsNone(child["main_routine"])
-                self.assertEqual(main["main_routine"], "Run")
-                self.assertEqual(diagnostics["routines"][0]["qualified_name"], "Program:Diagnostics.Run")
-                self.assertEqual([(item["qualified_name"], item["protected"]) for item in main["routines"]], [
-                    ("Program:Main.Run", False), ("Program:Main.VendorLogic", True), ("Program:Main.Locked", True),
-                ])
+            local, child_module = inventory["modules"]
+            assert local["catalog_number"] == "1756-L85E"
+            assert local["ports"] == (
+                [{"id": "1", "address": "0", "type": "ICP", "upstream": False}]
+            )
+            assert (child_module["parent_module"], child_module["parent_port_id"]) == ("Local", "1")
+            assert child_module["inhibited"] is True
+            (data_type,) = inventory["user_defined_types"]
+            assert data_type["name"] == "Part"
+            backing, bit = data_type["members"]
+            assert backing["hidden"] is True
+            assert (bit["data_type"], bit["target"], bit["bit_number"]) == ("BIT", "Backing", "2")
+            clear, encoded, locked = inventory["add_on_instructions"]
+            assert (clear["name"], clear["revision"], clear["protected"]) == (
+                "Filter",
+                "1.2",
+                False,
+            )
+            assert clear["parameters"][0]["required"] is True
+            assert (encoded["name"], encoded["revision"], encoded["protected"]) == (
+                "VendorBlock",
+                "2.0",
+                True,
+            )
+            assert encoded["description"] == "Public instruction description"
+            assert encoded["parameters"] == []
+            assert locked["protected"] is True
+            for payload in (
+                "SAVED_TAG_VALUE",
+                "VISIBLE_LOGIC_BODY",
+                "ENCODED_INSTRUCTION_BYTES",
+                "LOCKED_INSTRUCTION_BYTES",
+                "ENCODED_ROUTINE_BYTES",
+                "LOCKED_ROUTINE_BYTES",
+            ):
+                assert payload not in response.content[0].text
+            assert path.read_bytes() == EXPORT
 
-                local, child_module = inventory["modules"]
-                self.assertEqual(local["catalog_number"], "1756-L85E")
-                self.assertEqual(local["ports"], [{"id": "1", "address": "0", "type": "ICP", "upstream": False}])
-                self.assertEqual((child_module["parent_module"], child_module["parent_port_id"]), ("Local", "1"))
-                self.assertIs(child_module["inhibited"], True)
-                data_type, = inventory["user_defined_types"]
-                self.assertEqual(data_type["name"], "Part")
-                backing, bit = data_type["members"]
-                self.assertIs(backing["hidden"], True)
-                self.assertEqual((bit["data_type"], bit["target"], bit["bit_number"]), ("BIT", "Backing", "2"))
-                clear, encoded, locked = inventory["add_on_instructions"]
-                self.assertEqual((clear["name"], clear["revision"], clear["protected"]), ("Filter", "1.2", False))
-                self.assertIs(clear["parameters"][0]["required"], True)
-                self.assertEqual((encoded["name"], encoded["revision"], encoded["protected"]), ("VendorBlock", "2.0", True))
-                self.assertEqual(encoded["description"], "Public instruction description")
-                self.assertEqual(encoded["parameters"], [])
-                self.assertIs(locked["protected"], True)
-                for payload in (
-                    "SAVED_TAG_VALUE", "VISIBLE_LOGIC_BODY", "ENCODED_INSTRUCTION_BYTES",
-                    "LOCKED_INSTRUCTION_BYTES", "ENCODED_ROUTINE_BYTES", "LOCKED_ROUTINE_BYTES",
-                ):
-                    self.assertNotIn(payload, response.content[0].text)
-                self.assertEqual(path.read_bytes(), EXPORT)
-
-                minimal = b'<RSLogix5000Content><Controller Name="Empty" /></RSLogix5000Content>'
-                path.write_bytes(minimal)
-                response = await client.call_tool("get_inventory")
-                self.assertFalse(response.isError, response.content)
-                inventory = response.structuredContent
-                self.assertIsNone(inventory["software_revision"])
-                self.assertIsNone(inventory["controller"]["processor_type"])
-                for section in ("tasks", "programs", "controller_tags", "modules", "user_defined_types", "add_on_instructions"):
-                    self.assertEqual(inventory[section], [])
-                self.assertEqual(inventory["source_sha256"], hashlib.sha256(minimal).hexdigest())
+            minimal = b'<RSLogix5000Content><Controller Name="Empty" /></RSLogix5000Content>'
+            path.write_bytes(minimal)
+            response = await client.call_tool("get_inventory")
+            assert not response.isError, response.content
+            inventory = response.structuredContent
+            assert inventory["software_revision"] is None
+            assert inventory["controller"]["processor_type"] is None
+            for section in (
+                "tasks",
+                "programs",
+                "controller_tags",
+                "modules",
+                "user_defined_types",
+                "add_on_instructions",
+            ):
+                assert inventory[section] == []
+            assert inventory["source_sha256"] == hashlib.sha256(minimal).hexdigest()

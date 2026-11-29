@@ -22,3 +22,41 @@ logix-project-mcp-review-tag = "logix_project_mcp.tag_edits:main"
 logix-project-mcp-review-routine = "logix_project_mcp.routine_edits:main"
 logix-project-mcp-review-native = "logix_project_mcp.native_review:main"
 logix-project-mcp-check-build = "logix_project_mcp.build_check:main"
+
+[project.optional-dependencies]
+test = ["pytest>=9,<10"]
+dev = ["logix-project-mcp[test]", "ruff==0.17.6", "pyright[nodejs]==1.1.414"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+extend-exclude = [".local"]
+
+[tool.ruff.lint]
+select = [
+    "E4", "E7", "E9", "F", "I", "N802", "N803", "N806", "TID252",
+    "ANN001", "ANN002", "ANN003", "ANN201", "ANN202",
+    "D102", "D103", "D207", "D208", "D209", "D212", "D405", "D410", "D411", "D416",
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["D103", "D102", "ANN"]
+
+[tool.ruff.lint.flake8-tidy-imports]
+ban-relative-imports = "all"
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+[tool.pyright]
+include = ["src", "scripts", "benchmarks", "examples"]
+venvPath = "."
+venv = ".venv"
+pythonVersion = "3.12"
+typeCheckingMode = "standard"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+# Integration tests import repository examples and scripts. The package comes from the environment.
+pythonpath = ["."]
+addopts = "--strict-markers --strict-config"
