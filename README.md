@@ -1,11 +1,5 @@
 # logix-project-mcp
 
-```text
-  |                        |
-  |--[ LOGIX ]---( MCP )---|
-  |                        |
-```
-
 A local Model Context Protocol (MCP) server for saved Rockwell Studio 5000 Logix Designer projects. An agent can inspect controller metadata, tags, and routines, compare saved projects, and create offline exports when you enable export. [Official introduction to MCP](https://modelcontextprotocol.io/docs/2026-07-28/getting-started/intro)
 
 Start with the [first project read](#quick-start) to check your installation. For an existing setup, see the [operator and troubleshooting guide](docs/support.md) or the [0.1.0 development notes](docs/release-notes.md).
